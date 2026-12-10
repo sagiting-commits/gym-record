@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="zh-HK" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>增肌訓練紀錄表</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-sheet {
+      animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-24 selection:bg-emerald-500 selection:text-slate-950">
+
+  <!-- 頂部固定導航列 -->
+  <header class="sticky top-0 z-30 bg-[#090d16]/95 backdrop-blur-md border-b border-slate-800/80 px-4 pt-3 pb-2.5">
+    <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <!-- App 標誌與標題 -->
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-extrabold text-sm shadow-inner">
+            增肌
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-base font-extrabold tracking-tight text-white">訓練紀錄表</h1>
+              <span id="headerSyncDot" title="Google Sheets 連線狀態" class="w-2.5 h-2.5 rounded-full bg-slate-600 transition-colors"></span>
+            </div>
+            <p class="text-[11px] text-slate-400 font-medium">Progressive Overload Log</p>
+          </div>
+        </div>
+
+        <!-- Phase 選擇器與新增階段按鈕 -->
+        <div class="flex items-center gap-1.5">
+          <select id="phaseSelect" aria-label="選擇訓練階段" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs font-bold rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500">
+          </select>
+          <button id="addPhaseBtn" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-100 text-xs font-bold px-3 py-2 rounded-xl border border-slate-700 transition">
+            + 階段
+          </button>
+        </div>
+      </div>
+
+      <!-- Week 1 - 12 橫向滾動選擇列 -->
+      <div id="weekTabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="flex-1 max-w-lg w-full mx-auto px-4 pt-3.5">
+
+    <!-- ==================== 分頁 1：今日訓練 ==================== -->
+    <section id="view-workout" class="space-y-3.5">
+      <!-- 同步失敗提示橫幅（僅於背景同步失敗時顯示） -->
+      <div id="syncErrorBanner" class="hidden bg-rose-950/70 border border-rose-500/50 rounded-2xl p-3 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-xs font-extrabold text-rose-300">Google Sheets 同步失敗</p>
+            <p id="syncErrorBannerText" class="text-[11px] text-rose-200/90 mt-0.5 break-words leading-relaxed"></p>
+          </div>
+          <button id="dismissSyncErrorBtn" type="button" aria-label="關閉錯誤提示" class="shrink-0 p-1 rounded-lg text-rose-300/70 hover:text-white hover:bg-rose-500/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="retrySyncBtn" type="button" class="text-[11px] font-bold bg-rose-500 hover:bg-rose-400 text-slate-950 px-3 py-1.5 rounded-xl transition active:scale-95">
+            重試同步
+          </button>
+          <button id="goSyncSettingsBtn" type="button" class="text-[11px] font-bold bg-slate-900/80 hover:bg-slate-800 text-rose-200 border border-rose-500/30 px-3 py-1.5 rounded-xl transition active:scale-95">
+            檢查同步設定
+          </button>
+        </div>
+      </div>
+
+      <!-- 五大部位主題按鈕 -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5 px-0.5">
+          <span class="text-[11px] font-bold text-slate-400">選擇訓練部位</span>
+          <span id="lastTrainedBanner" class="text-[11px] font-semibold text-amber-400"></span>
+        </div>
+        <div id="muscleGroupGrid" class="grid grid-cols-5 gap-1.5">
+        </div>
+      </div>
+
+      <!-- 當前課表進度卡片 -->
+      <div class="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3">
+        <div>
+          <span id="periodSubtitle" class="text-[11px] font-semibold text-slate-400 block">Phase 9 · Week 10 · 胸</span>
+          <span id="progressSummaryText" class="text-sm font-extrabold text-white">已完成 0 / 0 個動作</span>
+        </div>
+        <button id="copyPrevWeekBtn" type="button" class="text-xs font-bold bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-400 border border-slate-700 px-3 py-2 rounded-xl transition">
+          帶入上週課表
+        </button>
+      </div>
+
+      <!-- 動作卡片列表（含主力動作與上次無訓練折疊欄） -->
+      <div id="exerciseCardsContainer" class="space-y-2.5">
+      </div>
+    </section>
+
+    <!-- ==================== 分頁 2：進度與總表 ==================== -->
+    <section id="view-progress" class="hidden space-y-4">
+      <!-- 重量趨勢圖 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white">動作重量趨勢圖</h2>
+          <select id="chartExerciseSelect" class="bg-slate-800 border border-slate-700 text-xs font-bold text-slate-100 rounded-xl px-2.5 py-1.5 max-w-[190px] focus:outline-none">
+          </select>
+        </div>
+        <div id="chartWrapper" class="w-full h-44 bg-slate-950/70 rounded-xl border border-slate-800/80 flex items-center justify-center p-2">
+        </div>
+        <p class="text-[11px] text-slate-400 text-center">顯示當前 Phase 各週最高有效重量（kg），圓點顏色對應器械標記</p>
+      </div>
+
+      <!-- 12 週橫向總表 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="matrixHeaderTitle" class="text-sm font-bold text-white">Phase 9 總表</h2>
+          <div id="matrixFilterPills" class="flex items-center gap-1">
+          </div>
+        </div>
+
+        <!-- 純色色標圖例 -->
+        <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400 bg-slate-950/70 px-3 py-2 rounded-xl border border-slate-800/80">
+          <span>牌子／器械色標：</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full border border-dashed border-slate-400"></span>無色</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-blue-500"></span>藍</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-red-500"></span>紅</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-gray-500"></span>灰</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-neutral-950 border border-slate-500"></span>黑</span>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table id="matrixTable" class="w-full text-left border-collapse text-xs whitespace-nowrap">
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-500 text-center">點擊表格內任何一格即可直接編輯紀錄</p>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁 3：動作與設定 ==================== -->
+    <section id="view-settings" class="hidden space-y-4">
+      <!-- A. Google Sheets 即時同步設定 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-extrabold text-white">Google Sheets 即時同步</h2>
+            <span id="settingsSyncBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">未連接</span>
+          </div>
+          <button id="openScriptModalBtn" type="button" class="text-xs font-bold text-emerald-400 border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 rounded-xl transition active:scale-95">
+            睇安裝教學 & Script
+          </button>
+        </div>
+
+        <p class="text-xs text-slate-400 leading-relaxed">
+          貼上你《增肌》Google Sheet 部署嘅 <span class="text-slate-200 font-semibold">Web App 網址</span> 後，每次按「儲存紀錄」或「+ 階段」都會即時自動同步寫入對應工作頁、格子同底色。
+        </p>
+
+        <div class="space-y-2.5">
+          <textarea id="gasUrlInput" rows="2" placeholder="https://script.google.com/macros/s/....../exec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 break-all resize-none"></textarea>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="saveGasUrlBtn" type="button" class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl transition">
+              儲存網址
+            </button>
+            <button id="testGasUrlBtn" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs py-2.5 rounded-xl border border-slate-700 transition">
+              測試連線
+            </button>
+          </div>
+          <button id="openGasUrlBtn" type="button" class="w-full bg-slate-950 hover:bg-slate-800 active:scale-95 text-slate-300 font-bold text-[11px] py-2 rounded-xl border border-slate-800 transition">
+            用瀏覽器直接打開 /exec 檢查權限（是否出現登入頁）
+          </button>
+
+          <!-- 分頁名稱格式切換（已核對《增肌》試算表：Phase 8/9 分頁名稱為純數字 8、9） -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-300">Google Sheet 分頁名稱格式</span>
+              <span id="sheetPhasePreviewText" class="text-[11px] font-mono text-emerald-400">data.phase = "9"</span>
+            </div>
+            <div id="sheetPhaseFormatGrid" class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-phase-format="number" class="phase-format-btn py-1.5 px-2 rounded-lg text-xs font-bold border transition">
+                9（純數字，對應目前分頁）
+              </button>
+              <button type="button" data-phase-format="phase" class="phase-format-btn py-1.5 px-2 rounded-lg text-xs font-bold border transition">
+                Phase 9（含 Phase）
+              </button>
+            </div>
+          </div>
+
+          <!-- 最近一次同步狀態 / 錯誤詳細回報 -->
+          <div id="syncDetailBox" class="hidden rounded-xl p-2.5 border text-[11px] leading-relaxed break-words">
+          </div>
+        </div>
+      </div>
+
+      <!-- B. 新增自訂動作 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-extrabold text-white">新增自訂動作</h2>
+        <div id="newExGroupSelector" class="grid grid-cols-5 gap-1.5">
+        </div>
+        <div class="flex gap-2">
+          <input id="newExNameInput" type="text" placeholder="輸入動作名稱（如：上斜啞鈴飛鳥）" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          <button id="addExBtn" type="button" class="shrink-0 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition">
+            新增動作
+          </button>
+        </div>
+      </div>
+
+      <!-- C. 管理現有動作 -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-white">管理現有動作</h2>
+          <div id="manageGroupTabs" class="flex items-center gap-1">
+          </div>
+        </div>
+        <div id="manageExList" class="divide-y divide-slate-800/80 max-h-64 overflow-y-auto">
+        </div>
+      </div>
+
+      <!-- D. 重置範例數據 -->
+      <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-xs font-bold text-slate-300">重置為預設課表</h3>
+          <p class="text-[11px] text-slate-500">還原五大部位動作庫與 Phase 9 範例數據</p>
+        </div>
+        <button id="resetDemoBtn" type="button" class="shrink-0 text-xs font-bold text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 px-3 py-2 rounded-xl active:scale-95 transition">
+          重置
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 底部固定導航欄 -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#090d16]/95 backdrop-blur-md border-t border-slate-800 px-4 py-2">
+    <div class="max-w-lg mx-auto grid grid-cols-3 gap-2">
+      <button type="button" data-nav="workout" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-emerald-400 font-bold text-xs transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        今日訓練
+      </button>
+      <button type="button" data-nav="progress" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold text-xs transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
+        進度與總表
+      </button>
+      <button type="button" data-nav="settings" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold text-xs transition">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+        動作與設定
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== 單手快速輸入 Modal ==================== -->
+  <div id="logModal" class="fixed inset-0 z-50 hidden">
+    <div id="logModalBackdrop" class="absolute inset-0 bg-black/75 backdrop-blur-xs"></div>
+    <div class="animate-sheet absolute bottom-0 inset-x-0 max-w-lg mx-auto bg-slate-900 border-t border-slate-700 rounded-t-3xl p-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-3"></div>
+
+      <!-- 標題列 -->
+      <div class="flex items-start justify-between gap-2 mb-3">
+        <div>
+          <span id="modalBadge" class="text-[11px] font-bold text-emerald-400">Phase 9 · Week 10 · 胸</span>
+          <h3 id="modalTitle" class="text-xl font-extrabold text-white">槓鈴上胸</h3>
+        </div>
+        <button id="closeLogModalBtn" type="button" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- 上次成績參考列 -->
+      <div id="modalPrevBox" class="mb-4 bg-slate-950 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="text-[11px] text-slate-400 block">上次紀錄</span>
+          <span id="modalPrevValue" class="font-mono text-sm font-bold text-slate-200 truncate block">P9 W9: 餅30 10@4***</span>
+        </div>
+        <button id="copyPrevValueBtn" type="button" class="shrink-0 text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 px-3 py-1.5 rounded-xl transition active:scale-95">
+          帶入數值
+        </button>
+      </div>
+
+      <!-- 1. 器械牌子純色圓點選擇（無文字標籤） -->
+      <div class="mb-3.5">
+        <label class="text-xs font-bold text-slate-400 block mb-1.5">格子顏色（區分不同牌子／器械）</label>
+        <div id="colorDotsGrid" class="grid grid-cols-5 gap-2">
+          <button type="button" data-color="none" aria-label="無色" class="color-dot-btn h-10 rounded-xl border flex items-center justify-center transition">
+            <span class="w-4 h-4 rounded-full border border-dashed border-slate-400"></span>
+          </button>
+          <button type="button" data-color="blue" aria-label="藍色" class="color-dot-btn h-10 rounded-xl border flex items-center justify-center transition">
+            <span class="w-4 h-4 rounded-full bg-blue-500"></span>
+          </button>
+          <button type="button" data-color="red" aria-label="紅色" class="color-dot-btn h-10 rounded-xl border flex items-center justify-center transition">
+            <span class="w-4 h-4 rounded-full bg-red-500"></span>
+          </button>
+          <button type="button" data-color="gray" aria-label="灰色" class="color-dot-btn h-10 rounded-xl border flex items-center justify-center transition">
+            <span class="w-4 h-4 rounded-full bg-gray-500"></span>
+          </button>
+          <button type="button" data-color="black" aria-label="黑色" class="color-dot-btn h-10 rounded-xl border flex items-center justify-center transition">
+            <span class="w-4 h-4 rounded-full bg-neutral-950 border border-slate-500"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. 文字前綴選擇 -->
+      <div class="mb-4">
+        <label class="text-xs font-bold text-slate-400 block mb-1.5">文字前綴（選填）</label>
+        <div id="prefixBtnsGrid" class="grid grid-cols-7 gap-1">
+          <button type="button" data-prefix="" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">無</button>
+          <button type="button" data-prefix="機" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">機</button>
+          <button type="button" data-prefix="餅" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">餅</button>
+          <button type="button" data-prefix="自重" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">自重</button>
+          <button type="button" data-prefix="cable" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">cable</button>
+          <button type="button" data-prefix="bar" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">bar</button>
+          <button type="button" data-prefix="單" class="prefix-btn py-2 rounded-xl text-[11px] font-bold border transition">單手</button>
+        </div>
+      </div>
+
+      <!-- 3. 重量輸入與微調 -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-bold text-slate-400">重量 (kg)</label>
+          <span class="text-[11px] text-slate-500">支援小數或加減片（如 46+2）</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-delta="-2.5" class="weight-delta-btn bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs py-3 px-2.5 rounded-xl border border-slate-700">-2.5</button>
+          <button type="button" data-delta="-1" class="weight-delta-btn bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs py-3 px-2.5 rounded-xl border border-slate-700">-1</button>
+          <input id="weightInput" type="text" inputmode="decimal" value="25" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl py-2.5 px-2 text-center text-xl font-extrabold text-white focus:outline-none focus:border-emerald-500" />
+          <button type="button" data-delta="1" class="weight-delta-btn bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs py-3 px-2.5 rounded-xl border border-slate-700">+1</button>
+          <button type="button" data-delta="2.5" class="weight-delta-btn bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs py-3 px-2.5 rounded-xl border border-slate-700">+2.5</button>
+        </div>
+      </div>
+
+      <!-- 4. 次數 (Reps) 與組數 (Sets) -->
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <div>
+          <label class="text-xs font-bold text-slate-400 block mb-1.5">次數 (Reps)</label>
+          <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl p-1">
+            <button id="repsMinusBtn" type="button" class="w-10 h-10 rounded-lg bg-slate-800 text-white font-bold text-lg active:scale-95">-</button>
+            <input id="repsInput" type="number" value="10" class="w-full text-center bg-transparent text-lg font-extrabold text-white focus:outline-none" />
+            <button id="repsPlusBtn" type="button" class="w-10 h-10 rounded-lg bg-slate-800 text-white font-bold text-lg active:scale-95">+</button>
+          </div>
+        </div>
+        <div>
+          <label class="text-xs font-bold text-slate-400 block mb-1.5">組數 (@Sets)</label>
+          <div class="flex items-center bg-slate-950 border border-slate-700 rounded-xl p-1">
+            <button id="setsMinusBtn" type="button" class="w-10 h-10 rounded-lg bg-slate-800 text-white font-bold text-lg active:scale-95">-</button>
+            <input id="setsInput" type="number" value="4" class="w-full text-center bg-transparent text-lg font-extrabold text-white focus:outline-none" />
+            <button id="setsPlusBtn" type="button" class="w-10 h-10 rounded-lg bg-slate-800 text-white font-bold text-lg active:scale-95">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. 完成度星號 -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-bold text-slate-400">完成度星號 (*)</label>
+          <span id="starStatusLabel" class="text-[11px] text-emerald-400 font-semibold">4 粒星 (****)</span>
+        </div>
+        <div id="starBtnsGrid" class="grid grid-cols-5 gap-1.5">
+          <button type="button" data-stars="0" class="star-rate-btn py-2.5 rounded-xl text-xs font-bold border transition">無</button>
+          <button type="button" data-stars="1" class="star-rate-btn py-2.5 rounded-xl text-sm font-bold border transition">★</button>
+          <button type="button" data-stars="2" class="star-rate-btn py-2.5 rounded-xl text-sm font-bold border transition">★★</button>
+          <button type="button" data-stars="3" class="star-rate-btn py-2.5 rounded-xl text-sm font-bold border transition">★★★</button>
+          <button type="button" data-stars="4" class="star-rate-btn py-2.5 rounded-xl text-sm font-bold border transition">★★★★</button>
+        </div>
+      </div>
+
+      <!-- 6. 備註 -->
+      <div class="mb-4 flex items-center gap-2">
+        <input id="noteInput" type="text" placeholder="備註（選填，如：deload 或 (7)）" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+        <button id="deloadToggleBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold px-3 py-2.5 rounded-xl border border-slate-700">
+          deload
+        </button>
+      </div>
+
+      <!-- 即時格式預覽 -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl px-4 py-2.5 mb-3.5 flex items-center justify-between">
+        <span class="text-xs text-slate-400">表格格式預覽：</span>
+        <span id="livePreviewText" class="font-mono text-base font-extrabold text-emerald-400">25 10@4****</span>
+      </div>
+
+      <!-- 底部操作按鈕 -->
+      <div class="flex gap-2">
+        <button id="clearLogBtn" type="button" class="hidden bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold text-sm px-4 py-3.5 rounded-2xl transition">
+          清除
+        </button>
+        <button id="saveLogBtn" type="button" class="flex-1 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-base py-3.5 rounded-2xl shadow-lg shadow-emerald-500/20 transition">
+          儲存紀錄
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Google Apps Script 設定教學 Modal ==================== -->
+  <div id="scriptModal" class="fixed inset-0 z-50 hidden">
+    <div id="scriptModalBackdrop" class="absolute inset-0 bg-black/80 backdrop-blur-xs"></div>
+    <div class="animate-sheet absolute bottom-0 inset-x-0 max-w-lg mx-auto bg-slate-900 border-t border-slate-700 rounded-t-3xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto space-y-3.5">
+      <div class="w-10 h-1 bg-slate-700 rounded-full mx-auto"></div>
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Google Sheets 自動同步設定教學</h3>
+        <button id="closeScriptModalBtn" type="button" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <ol class="text-xs text-slate-300 space-y-2 list-decimal list-inside leading-relaxed bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800">
+        <li>打開你份《增肌》Google Sheet，按頂部選單 <strong class="text-white">擴充功能 → Apps Script</strong>。</li>
+        <li>刪除編輯器內原有代碼，按下方按鈕複製完整 Script 並貼上，按上方磁碟圖示 <strong class="text-white">儲存</strong>。</li>
+        <li>按右上角 <strong class="text-white">部署 → 新增部署作業</strong>，類型揀「<strong class="text-emerald-400">網頁應用程式</strong>」。</li>
+        <li>「執行身分」揀「<strong class="text-white">我</strong>」，「誰可以存取」揀「<strong class="text-amber-300">所有人</strong>」，按部署並完成 Google 帳號授權。</li>
+        <li>複製產生的 <strong class="text-white">網頁應用程式網址 (/exec)</strong>，貼回「動作與設定」輸入框按「儲存網址」即可！</li>
+      </ol>
+
+      <button id="copyScriptBtn" type="button" class="w-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs py-3 rounded-xl transition">
+        一鍵複製 Google Apps Script 代碼
+      </button>
+
+      <div>
+        <span class="text-[11px] text-slate-400 block mb-1">Script 程式碼預覽（亦可手動全選複製）：</span>
+        <textarea id="scriptCodeTextarea" readonly rows="8" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-[11px] font-mono text-slate-300 focus:outline-none"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden max-w-[90vw] text-center bg-slate-800 border border-slate-700 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl leading-snug break-words">
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 常量與預設數據（完全還原《增肌》Google Sheet 動作與格式）
+    // =========================================================================
+    const STORAGE_KEY = 'hk_hypertrophy_app_v4';
+    const GAS_URL_KEY = 'hk_hypertrophy_gas_url_v4';
+    const SHEET_PHASE_FORMAT_KEY = 'hk_hypertrophy_phase_format_v1';
+
+    const MUSCLE_GROUPS = [
+      { id: 'chest', name: '胸' },
+      { id: 'back', name: '背' },
+      { id: 'shoulders', name: '膊' },
+      { id: 'arms', name: '手' },
+      { id: 'legs', name: '腳' }
+    ];
+
+    // 5 種器械純色標記（無文字名稱，對應 Google Sheet 底色）
+    const BRAND_COLORS = {
+      none: {
+        dotClass: 'border border-dashed border-slate-400',
+        badgeClass: 'bg-slate-800 text-slate-200 border-slate-700',
+        cellClass: 'bg-slate-900/50 text-slate-200',
+        cardBorderClass: 'border-slate-700',
+        chartHex: '#94a3b8',
+        sheetHex: ''
+      },
+      blue: {
+        dotClass: 'bg-blue-500',
+        badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
+        cellClass: 'bg-blue-500/25 text-blue-200',
+        cardBorderClass: 'border-blue-500/50',
+        chartHex: '#3b82f6',
+        sheetHex: '#4a86e8'
+      },
+      red: {
+        dotClass: 'bg-red-500',
+        badgeClass: 'bg-red-500/20 text-red-300 border-red-500/40',
+        cellClass: 'bg-red-500/25 text-red-200',
+        cardBorderClass: 'border-red-500/50',
+        chartHex: '#ef4444',
+        sheetHex: '#ff0000'
+      },
+      gray: {
+        dotClass: 'bg-gray-500',
+        badgeClass: 'bg-gray-500/25 text-gray-200 border-gray-500/40',
+        cellClass: 'bg-gray-500/25 text-gray-200',
+        cardBorderClass: 'border-gray-500/50',
+        chartHex: '#6b7280',
+        sheetHex: '#999999'
+      },
+      black: {
+        dotClass: 'bg-neutral-950 border border-slate-500',
+        badgeClass: 'bg-neutral-950 text-slate-100 border-slate-600',
+        cellClass: 'bg-neutral-950 text-slate-100',
+        cardBorderClass: 'border-slate-600',
+        chartHex: '#111827',
+        sheetHex: '#434343'
+      }
+    };
+
+    const GOOGLE_APPS_SCRIPT_CODE = `function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({
+    status: 'ok',
+    message: '增肌訓練紀錄表 Web App 運作正常'
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      throw new Error('未收到 POST body 內容');
+    }
+    var payload = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var targetSheetName = String(payload.phase || payload.sheetName || '9').trim();
+    var sheet = findPhaseSheet(ss, targetSheetName, payload);
+
+    // 測試連線僅檢查試算表與工作頁，不自動改寫表格
+    if (payload.action === 'ping') {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: 'ok',
+        message: sheet ? ('連線成功，已找到工作頁「' + sheet.getName() + '」') : ('連線成功，但試算表暫無工作頁「' + targetSheetName + '」'),
+        spreadsheetName: ss.getName(),
+        matchedSheet: sheet ? sheet.getName() : null,
+        requestedPhase: targetSheetName,
+        availableSheets: ss.getSheets().map(function(s) { return s.getName(); })
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 若未有該階段工作頁，自動建立並填入 Week 1 - 12 標題
+    if (!sheet) {
+      sheet = ss.insertSheet(targetSheetName, 0);
+      var headers = [''];
+      for (var w = 1; w <= 12; w++) headers.push('Week ' + w);
+      sheet.getRange(1, 1, 1, 13).setValues([headers]).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+      sheet.setFrozenColumns(1);
+    }
+
+    // 若傳入動作清單且工作表為空，填入所有動作
+    if (payload.exercises && payload.exercises.length > 0 && sheet.getLastRow() <= 1) {
+      var rows = payload.exercises.map(function(name) { return [name]; });
+      sheet.getRange(2, 1, rows.length, 1).setValues(rows).setFontWeight('bold');
+    }
+
+    // 寫入單格數據與底色（同時兼容 week 與 weekIndex）
+    var weekNum = Number(payload.week || payload.weekIndex);
+    var rowIndex = null;
+    var colIndex = null;
+    if (payload.action === 'saveCell' && payload.exerciseName && weekNum >= 1) {
+      rowIndex = findOrAddExerciseRow(sheet, payload.exerciseName);
+      colIndex = weekNum + 1; // Week 1 = B欄 (2)
+      var cell = sheet.getRange(rowIndex, colIndex);
+      cell.setValue(payload.value || '');
+
+      var bgHex = payload.bgColorHex || payload.bgColor || '';
+      if (bgHex) {
+        cell.setBackground(bgHex);
+        cell.setFontColor(bgHex === '#434343' ? '#ffffff' : '#000000');
+      } else {
+        cell.setBackground(null);
+        cell.setFontColor('#000000');
+      }
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ok',
+      action: payload.action || '',
+      sheetName: sheet.getName(),
+      row: rowIndex,
+      col: colIndex
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'error',
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function findPhaseSheet(ss, primaryName, payload) {
+  var candidates = [];
+  if (primaryName) candidates.push(primaryName);
+  if (payload && payload.phaseName) candidates.push(String(payload.phaseName).trim());
+  if (payload && payload.phaseNumber) candidates.push(String(payload.phaseNumber).trim());
+  if (/^\\d+$/.test(primaryName)) {
+    candidates.push('Phase ' + primaryName);
+  } else {
+    var m = primaryName.match(/^phase\\s*(\\d+)$/i);
+    if (m) candidates.push(m[1]);
+  }
+  for (var i = 0; i < candidates.length; i++) {
+    if (!candidates[i]) continue;
+    var s = ss.getSheetByName(candidates[i]);
+    if (s) return s;
+  }
+  return null;
+}
+
+function findOrAddExerciseRow(sheet, exerciseName) {
+  var lastRow = Math.max(sheet.getLastRow(), 1);
+  if (lastRow > 1) {
+    var names = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (var i = 0; i < names.length; i++) {
+      if (String(names[i][0]).trim() === String(exerciseName).trim()) {
+        return i + 2;
+      }
+    }
+  }
+  var newRow = lastRow + 1;
+  sheet.getRange(newRow, 1).setValue(exerciseName).setFontWeight('bold');
+  return newRow;
+}`;
+
+    const INITIAL_STATE = {
+      phases: [
+        { id: 9, name: 'Phase 9' },
+        { id: 8, name: 'Phase 8' },
+        { id: 7, name: 'Phase 7' }
+      ],
+      currentPhase: 9,
+      currentWeek: 10,
+      currentMuscleGroup: 'chest',
+      exercises: [
+        // 胸（對應《增肌》工作頁 9 A 欄）
+        { id: 'ex_c1', name: '槓鈴上胸', group: 'chest' },
+        { id: 'ex_c2', name: '槓鈴平胸', group: 'chest' },
+        { id: 'ex_c3', name: 'Dip', group: 'chest' },
+        { id: 'ex_c4', name: '器械飛鳥', group: 'chest' },
+        { id: 'ex_c5', name: '啞鈴卧推', group: 'chest' },
+        { id: 'ex_c6', name: '啞鈴上胸', group: 'chest' },
+        { id: 'ex_c7', name: '跪拜卷腹', group: 'chest' },
+        { id: 'ex_c8', name: '器械卷腹', group: 'chest' },
+        { id: 'ex_c9', name: '卧姿卷腹', group: 'chest' },
+        // 背
+        { id: 'ex_b1', name: '引體上升', group: 'back' },
+        { id: 'ex_b2', name: 'cable划船', group: 'back' },
+        { id: 'ex_b3', name: '闊手下拉', group: 'back' },
+        { id: 'ex_b4', name: '窄手下拉', group: 'back' },
+        { id: 'ex_b5', name: '坐姿夾背 (中下斜方)', group: 'back' },
+        { id: 'ex_b6', name: '聳肩 上斜方', group: 'back' },
+        { id: 'ex_b7', name: 'Cable直手下拉', group: 'back' },
+        { id: 'ex_b8', name: '夾背', group: 'back' },
+        // 膊
+        { id: 'ex_s1', name: '器械飛膊*', group: 'shoulders' },
+        { id: 'ex_s2', name: '器械推膊', group: 'shoulders' },
+        { id: 'ex_s3', name: '器械後膊', group: 'shoulders' },
+        { id: 'ex_s4', name: '啞鈴推膊', group: 'shoulders' },
+        { id: 'ex_s5', name: '啞鈴飛膊', group: 'shoulders' },
+        { id: 'ex_s6', name: '啞鈴飛前膊', group: 'shoulders' },
+        { id: 'ex_s7', name: 'cable 飛膊', group: 'shoulders' },
+        { id: 'ex_s8', name: 'cable後膊*', group: 'shoulders' },
+        { id: 'ex_s9', name: '面拉', group: 'shoulders' },
+        // 手
+        { id: 'ex_a1', name: '窄手卧推', group: 'arms' },
+        { id: 'ex_a2', name: 'Cable 三頭下拉繩*', group: 'arms' },
+        { id: 'ex_a3', name: 'Cable 反手三頭', group: 'arms' },
+        { id: 'ex_a4', name: '碎頭者', group: 'arms' },
+        { id: 'ex_a5', name: 'cable過頭 繩', group: 'arms' },
+        { id: 'ex_a6', name: '啞鈴二頭彎舉', group: 'arms' },
+        { id: 'ex_a7', name: 'cable 二頭彎舉', group: 'arms' },
+        { id: 'ex_a8', name: '反手彎舉', group: 'arms' },
+        { id: 'ex_a9', name: '二頭彎舉', group: 'arms' },
+        { id: 'ex_a10', name: '反向手腕彎舉 cable', group: 'arms' },
+        { id: 'ex_a11', name: '手腕彎舉', group: 'arms' },
+        { id: 'ex_a12', name: '懸吊抬腿', group: 'arms' },
+        { id: 'ex_a13', name: '肩外旋', group: 'arms' },
+        { id: 'ex_a14', name: '農夫走路', group: 'arms' },
+        // 腳
+        { id: 'ex_l1', name: '深蹲', group: 'legs' },
+        { id: 'ex_l7', name: '硬拉', group: 'legs' },
+        { id: 'ex_l8', name: '器械深蹲', group: 'legs' },
+        { id: 'ex_l4', name: '坐姿大腿屈伸 (股四頭)', group: 'legs' },
+        { id: 'ex_l2', name: '大腿推蹬', group: 'legs' },
+        { id: 'ex_l9', name: '大腿推蹬 (股二頭)', group: 'legs' },
+        { id: 'ex_l5', name: '俯身腿彎舉 (股二頭)', group: 'legs' },
+        { id: 'ex_l6', name: '小腿提蹬*', group: 'legs' },
+        { id: 'ex_l10', name: '坐姿提踵*', group: 'legs' },
+        { id: 'ex_l11', name: '保加利亞深蹲', group: 'legs' },
+        { id: 'ex_l12', name: '臀推', group: 'legs' },
+        { id: 'ex_l3', name: 'RDL', group: 'legs' },
+        { id: 'ex_l13', name: '羅馬櫈挺身', group: 'legs' },
+        { id: 'ex_l14', name: '坐姿分腿', group: 'legs' }
+      ],
+      logs: {
+        // Phase 9 W1 - W9 範例紀錄（W9 練過「胸」，令 W10 預設打開時自動高亮「胸」並摺疊上次無練的動作）
+        '9_1_ex_c1': { color: 'none', prefix: '', weight: '25', reps: 10, sets: 4, stars: 4, note: '' },
+        '9_2_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 9, sets: 4, stars: 2, note: '' },
+        '9_3_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 9, sets: 4, stars: 3, note: '' },
+        '9_4_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 9, sets: 4, stars: 4, note: '' },
+        '9_5_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 10, sets: 4, stars: 2, note: '' },
+        '9_6_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 9, sets: 4, stars: 4, note: '' },
+        '9_7_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 10, sets: 4, stars: 2, note: '' },
+        '9_8_ex_c1': { color: 'none', prefix: '', weight: '27', reps: 10, sets: 4, stars: 3, note: '' },
+        '9_9_ex_c1': { color: 'blue', prefix: '餅', weight: '30', reps: 10, sets: 4, stars: 3, note: '' },
+
+        '9_1_ex_c2': { color: 'blue', prefix: '機', weight: '75', reps: 10, sets: 4, stars: 3, note: '' },
+        '9_2_ex_c2': { color: 'blue', prefix: '機', weight: '75', reps: 9, sets: 4, stars: 4, note: '' },
+        '9_8_ex_c2': { color: 'red', prefix: '餅', weight: '45', reps: 10, sets: 4, stars: 2, note: '' },
+        '9_9_ex_c2': { color: 'red', prefix: '餅', weight: '45', reps: 10, sets: 4, stars: 4, note: '' },
+
+        '9_5_ex_c3': { color: 'gray', prefix: '自重', weight: '', reps: 10, sets: 4, stars: 4, note: '' },
+        '9_6_ex_c3': { color: 'gray', prefix: '自重', weight: '', reps: 10, sets: 4, stars: 4, note: '' },
+        '9_9_ex_c4': { color: 'blue', prefix: '機', weight: '52', reps: 10, sets: 4, stars: 4, note: '' },
+
+        // 背部歷史紀錄（W8）
+        '9_8_ex_b4': { color: 'red', prefix: '餅', weight: '30', reps: 10, sets: 4, stars: 3, note: '' },
+        '9_8_ex_b5': { color: 'blue', prefix: '機', weight: '70', reps: 10, sets: 4, stars: 3, note: '' },
+        '9_8_ex_b6': { color: 'none', prefix: 'bar', weight: '15', reps: 12, sets: 4, stars: 3, note: '' },
+
+        // 膊部歷史紀錄（W7）
+        '9_7_ex_s1': { color: 'blue', prefix: '機', weight: '46+4', reps: 10, sets: 4, stars: 3, note: '' },
+        '9_7_ex_s2': { color: 'red', prefix: '餅', weight: '37', reps: 10, sets: 4, stars: 3, note: '' },
+        '9_7_ex_s8': { color: 'black', prefix: '單', weight: '12', reps: 12, sets: 4, stars: 3, note: '' },
+
+        // 手部歷史紀錄（W6）
+        '9_6_ex_a2': { color: 'blue', prefix: 'cable', weight: '25', reps: 12, sets: 4, stars: 4, note: '' },
+        '9_6_ex_a6': { color: 'none', prefix: '單', weight: '12.5', reps: 10, sets: 4, stars: 3, note: '' }
+      }
+    };
+
+    // =========================================================================
+    // 2. 狀態管理與工具函數
+    // =========================================================================
+    const SHEET_EXERCISE_RENAME_MAP = {
+      '坐姿夾背 (中背)': '坐姿夾背 (中下斜方)',
+      'Cable直手下壓': 'Cable直手下拉',
+      '器械飛膊': '器械飛膊*',
+      'cable後膊': 'cable後膊*',
+      'Cable 三頭下壓': 'Cable 三頭下拉繩*',
+      'Cable 反手下壓': 'Cable 反手三頭',
+      'cable過頭三頭': 'cable過頭 繩',
+      '反向手腕彎舉': '反向手腕彎舉 cable',
+      '腿推舉': '大腿推蹬',
+      '羅馬尼亞硬舉': 'RDL',
+      '坐姿腿屈伸': '坐姿大腿屈伸 (股四頭)',
+      '俯臥腿彎舉': '俯身腿彎舉 (股二頭)',
+      '站姿提踵': '小腿提蹬*'
+    };
+
+    function reconcileExercisesWithSheet(state) {
+      let changed = false;
+      state.exercises = state.exercises.map(ex => {
+        const mapped = SHEET_EXERCISE_RENAME_MAP[ex.name];
+        if (mapped) {
+          changed = true;
+          return { ...ex, name: mapped };
+        }
+        return ex;
+      });
+      const existingNames = new Set(state.exercises.map(ex => ex.name.trim()));
+      INITIAL_STATE.exercises.forEach(defEx => {
+        if (!existingNames.has(defEx.name.trim())) {
+          state.exercises.push({ ...defEx });
+          existingNames.add(defEx.name.trim());
+          changed = true;
+        }
+      });
+      if (changed) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+      return state;
+    }
+
+    function loadAppState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(INITIAL_STATE));
+        const parsed = JSON.parse(raw);
+        if (!parsed.phases || !parsed.exercises || !parsed.logs) {
+          return JSON.parse(JSON.stringify(INITIAL_STATE));
+        }
+        return reconcileExercisesWithSheet(parsed);
+      } catch (err) {
+        return JSON.parse(JSON.stringify(INITIAL_STATE));
+      }
+    }
+
+    let appState = loadAppState();
+    let isUntrainedExpanded = false;
+    let matrixFilterGroup = 'all';
+    let newExGroup = 'chest';
+    let manageExGroup = 'chest';
+
+    // Modal 編輯狀態
+    let editingExercise = null;
+    let draftLog = {
+      color: 'none',
+      prefix: '',
+      weight: '25',
+      reps: 10,
+      sets: 4,
+      stars: 4,
+      note: ''
+    };
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {}
+    }
+
+    function getSavedGasUrl() {
+      try {
+        return (localStorage.getItem(GAS_URL_KEY) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function getSheetPhaseFormat() {
+      try {
+        return localStorage.getItem(SHEET_PHASE_FORMAT_KEY) === 'phase' ? 'phase' : 'number';
+      } catch (e) {
+        return 'number';
+      }
+    }
+
+    function setSheetPhaseFormat(fmt) {
+      try {
+        localStorage.setItem(SHEET_PHASE_FORMAT_KEY, fmt === 'phase' ? 'phase' : 'number');
+      } catch (e) {}
+    }
+
+    function getTargetPhaseSheetName(phaseId = appState.currentPhase) {
+      const phaseObj = appState.phases.find(p => p.id === phaseId);
+      if (getSheetPhaseFormat() === 'number') {
+        return String(phaseId);
+      }
+      return phaseObj ? phaseObj.name : `Phase ${phaseId}`;
+    }
+
+    function showToast(message, type = 'info', durationMs) {
+      const toastEl = document.getElementById('toast');
+      const palette = {
+        info: 'bg-slate-800 border-slate-700 text-white',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+      };
+      toastEl.className = `fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] text-center border text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl leading-snug break-words ${palette[type] || palette.info}`;
+      toastEl.textContent = message;
+      clearTimeout(toastEl._timer);
+      const timeout = durationMs || (type === 'error' ? 5000 : 2400);
+      toastEl._timer = setTimeout(() => {
+        toastEl.classList.add('hidden');
+      }, timeout);
+    }
+
+    function copyTextSafely(text, fallbackTextarea) {
+      if (fallbackTextarea) {
+        fallbackTextarea.value = text;
+        fallbackTextarea.focus();
+        fallbackTextarea.select();
+      }
+      try {
+        const ok = document.execCommand('copy');
+        if (ok) {
+          showToast('已複製 Google Apps Script 代碼！');
+          return;
+        }
+      } catch (e) {}
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('已複製 Google Apps Script 代碼！');
+        }).catch(() => {
+          showToast('請長按或全選下方文字框複製');
+        });
+      } else {
+        showToast('請全選下方文字框手動複製');
+      }
+    }
+
+    function getBrandStyle(colorKey) {
+      const alias = { sky: 'blue', rose: 'red', slate: 'gray' };
+      const normalized = alias[colorKey] || colorKey;
+      return BRAND_COLORS[normalized] || BRAND_COLORS.none;
+    }
+
+    function formatEntryText(entry) {
+      if (!entry) return '';
+      const prefix = (entry.prefix || '').trim();
+      const weight = String(entry.weight ?? '').trim();
+      const repsSets = (entry.reps && entry.sets) ? `${entry.reps}@${entry.sets}` : '';
+      const stars = '*'.repeat(Number(entry.stars) || 0);
+      const note = (entry.note || '').trim();
+
+      let head = '';
+      if (prefix === '自重') {
+        head = weight ? `自重 ${weight}` : '自重';
+      } else if (prefix && weight) {
+        head = `${prefix}${weight}`;
+      } else if (prefix) {
+        head = prefix;
+      } else if (weight) {
+        head = weight;
+      }
+
+      const core = [head, `${repsSets}${stars}`].filter(Boolean).join(' ');
+      return note ? `${core} ${note}`.trim() : core.trim();
+    }
+
+    function extractNumericWeight(weightStr) {
+      if (!weightStr) return 0;
+      const clean = String(weightStr).trim();
+      if (clean.includes('+')) {
+        return clean.split('+').reduce((sum, part) => sum + (parseFloat(part) || 0), 0);
+      }
+      const match = clean.match(/[\d.]+/);
+      return match ? parseFloat(match[0]) : 0;
+    }
+
+    function findPreviousEntryForExercise(exerciseId, phaseId, weekNum) {
+      for (let w = weekNum - 1; w >= 1; w--) {
+        const entry = appState.logs[`${phaseId}_${w}_${exerciseId}`];
+        if (entry) return { phase: phaseId, week: w, entry };
+      }
+      const sortedPhases = [...appState.phases].sort((a, b) => b.id - a.id);
+      for (const ph of sortedPhases) {
+        if (ph.id >= phaseId) continue;
+        for (let w = 12; w >= 1; w--) {
+          const entry = appState.logs[`${ph.id}_${w}_${exerciseId}`];
+          if (entry) return { phase: ph.id, week: w, entry };
+        }
+      }
+      return null;
+    }
+
+    function findMostRecentTrainedSession() {
+      for (let w = appState.currentWeek - 1; w >= 1; w--) {
+        const groups = new Set();
+        appState.exercises.forEach(ex => {
+          if (appState.logs[`${appState.currentPhase}_${w}_${ex.id}`]) {
+            groups.add(ex.group);
+          }
+        });
+        if (groups.size > 0) return { phase: appState.currentPhase, week: w, groups };
+      }
+      const sortedPhases = [...appState.phases].sort((a, b) => b.id - a.id);
+      for (const ph of sortedPhases) {
+        if (ph.id >= appState.currentPhase) continue;
+        for (let w = 12; w >= 1; w--) {
+          const groups = new Set();
+          appState.exercises.forEach(ex => {
+            if (appState.logs[`${ph.id}_${w}_${ex.id}`]) {
+              groups.add(ex.group);
+            }
+          });
+          if (groups.size > 0) return { phase: ph.id, week: w, groups };
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 3. Google Sheets 即時背景同步
+    // =========================================================================
+    let lastSyncState = {
+      status: 'idle', // 'idle' | 'syncing' | 'ok' | 'error'
+      summary: '',
+      detail: '',
+      time: '',
+      retryPayload: null,
+      retryLabel: ''
+    };
+
+    function formatTimeNow() {
+      const now = new Date();
+      return now.toLocaleTimeString('zh-HK', { hour12: false });
+    }
+
+    function buildSheetPayload(action, extra = {}) {
+      const targetPhaseId = extra.phaseId !== undefined ? extra.phaseId : appState.currentPhase;
+      const phaseObj = appState.phases.find(p => p.id === targetPhaseId);
+      const targetPhase = getTargetPhaseSheetName(targetPhaseId);
+      const targetWeek = extra.week !== undefined ? extra.week : appState.currentWeek;
+
+      return {
+        action,
+        phase: targetPhase,
+        sheetName: targetPhase,
+        phaseId: targetPhaseId,
+        phaseNumber: String(targetPhaseId),
+        phaseName: phaseObj ? phaseObj.name : `Phase ${targetPhaseId}`,
+        week: targetWeek,
+        weekIndex: targetWeek,
+        exercises: appState.exercises.map(ex => ex.name),
+        ...extra
+      };
+    }
+
+    function validateGasUrl(url) {
+      if (!url) return '尚未設定 Google Apps Script Web App 網址';
+      if (url.includes('docs.google.com/spreadsheets')) {
+        return '你貼上的是 Google Sheet 試算表網址，請改貼 Apps Script 部署產生的 /exec 網址';
+      }
+      if (!/^https:\/\/script\.google\.com\//i.test(url) && !/^https:\/\//i.test(url)) {
+        return '網址格式無效：必須為 https:// 開頭的 Apps Script Web App 網址';
+      }
+      if (/\/dev(\?|$)/i.test(url)) {
+        return '偵測到 /dev 測試網址，無法供外部同步使用，請改用正式部署的 /exec 網址';
+      }
+      if (!/\/exec(\?|$)/i.test(url)) {
+        return '網址不完整：必須以 /exec 結尾，請檢查有否漏貼後半段';
+      }
+      return '';
+    }
+
+    function parseGasResponse(response, rawText) {
+      const trimmed = (rawText || '').trim();
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText || ''}：${trimmed.slice(0, 120) || '伺服器拒絕請求'}`.trim());
+      }
+
+      if (/^<!doctype|^<html/i.test(trimmed)) {
+        if (/accounts\.google\.com|Sign in|登入/i.test(trimmed)) {
+          throw new Error('權限不足（被導向 Google 登入頁）：請於 Apps Script 部署設定「執行身分：我」、「誰可以存取：所有人」');
+        }
+        if (/Script function not found:\s*doPost/i.test(trimmed)) {
+          throw new Error('Apps Script 找不到 doPost(e) 函式，請檢查程式碼並建立「新部署作業」');
+        }
+        const titleMatch = trimmed.match(/<title[^>]*>([^<]+)<\/title>/i);
+        const titleInfo = titleMatch ? `（${titleMatch[1].trim()}）` : '';
+        throw new Error(`Apps Script 回傳 HTML 錯誤頁而非 JSON${titleInfo}，請檢查部署權限與 /exec 網址`);
+      }
+
+      if (!trimmed) {
+        return { parsed: null, rawText: '' };
+      }
+
+      try {
+        const data = JSON.parse(trimmed);
+        if (data && typeof data === 'object') {
+          if (data.status === 'error' || data.ok === false || data.success === false || data.error) {
+            throw new Error(`Apps Script 回傳錯誤：${data.message || data.error || JSON.stringify(data)}`);
+          }
+        }
+        return { parsed: data, rawText: trimmed };
+      } catch (parseErr) {
+        if (parseErr.message && parseErr.message.startsWith('Apps Script 回傳錯誤')) {
+          throw parseErr;
+        }
+        if (/\b(error|exception|failed|not found)\b|找不到|失敗|錯誤/i.test(trimmed)) {
+          throw new Error(`Apps Script 回傳訊息：${trimmed.slice(0, 160)}`);
+        }
+        return { parsed: null, rawText: trimmed };
+      }
+    }
+
+    function renderSyncStatusUI() {
+      const banner = document.getElementById('syncErrorBanner');
+      const bannerText = document.getElementById('syncErrorBannerText');
+      const detailBox = document.getElementById('syncDetailBox');
+
+      if (banner && bannerText) {
+        if (lastSyncState.status === 'error' && lastSyncState.detail) {
+          bannerText.textContent = `${lastSyncState.summary ? `[${lastSyncState.summary}] ` : ''}${lastSyncState.detail}`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+
+      if (detailBox) {
+        if (!lastSyncState.detail) {
+          detailBox.classList.add('hidden');
+        } else {
+          const styleMap = {
+            syncing: 'bg-amber-950/50 border-amber-500/40 text-amber-200',
+            ok: 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200',
+            opaque: 'bg-amber-950/50 border-amber-500/40 text-amber-200',
+            error: 'bg-rose-950/60 border-rose-500/50 text-rose-200',
+            idle: 'bg-slate-950/70 border-slate-800 text-slate-300'
+          };
+          detailBox.className = `rounded-xl p-2.5 border text-[11px] leading-relaxed break-words ${styleMap[lastSyncState.status] || styleMap.idle}`;
+          const meta = [lastSyncState.time, lastSyncState.summary].filter(Boolean).join(' · ');
+          detailBox.innerHTML = `
+            ${meta ? `<div class="font-bold opacity-80 mb-0.5">${meta}</div>` : ''}
+            <div>${lastSyncState.detail}</div>
+          `;
+          detailBox.classList.remove('hidden');
+        }
+      }
+    }
+
+    function refreshSyncIndicators(stateType = 'idle') {
+      const url = getSavedGasUrl();
+      const dot = document.getElementById('headerSyncDot');
+      const badge = document.getElementById('settingsSyncBadge');
+
+      if (!url) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600 transition-colors';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+        badge.textContent = '未連接';
+        return;
+      }
+
+      const effectiveState = stateType === 'idle' && (lastSyncState.status === 'error' || lastSyncState.status === 'syncing' || lastSyncState.status === 'opaque')
+        ? lastSyncState.status
+        : stateType;
+
+      if (effectiveState === 'syncing') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        badge.textContent = '同步中...';
+      } else if (effectiveState === 'opaque') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        badge.textContent = '本機相容傳送';
+      } else if (effectiveState === 'error') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badge.textContent = '同步失敗';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        badge.textContent = '已連接';
+      }
+    }
+
+    async function syncToGoogleSheets(payload, options = {}) {
+      const {
+        showSuccessToast = false,
+        successMessage = '已同步至 Google Sheet',
+        actionLabel = ''
+      } = options;
+
+      const url = getSavedGasUrl();
+      if (!url) return { ok: false, skipped: true };
+
+      const summary = actionLabel || `${payload.action} · ${payload.phase}${payload.week ? ` · W${payload.week}` : ''}${payload.exerciseName ? ` · ${payload.exerciseName}` : ''}`;
+
+      const urlErr = validateGasUrl(url);
+      if (urlErr) {
+        lastSyncState = {
+          status: 'error',
+          summary,
+          detail: urlErr,
+          time: formatTimeNow(),
+          retryPayload: payload,
+          retryLabel: summary
+        };
+        refreshSyncIndicators('error');
+        renderSyncStatusUI();
+        showToast(`同步失敗：${urlErr}`, 'error');
+        return { ok: false, error: urlErr };
+      }
+
+      lastSyncState = {
+        status: 'syncing',
+        summary,
+        detail: `正在送出 POST 至 Google Apps Script（data.phase = "${payload.phase}"）...`,
+        time: formatTimeNow(),
+        retryPayload: null,
+        retryLabel: ''
+      };
+      refreshSyncIndicators('syncing');
+      renderSyncStatusUI();
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      try {
+        // 使用 text/plain;charset=utf-8 屬於 CORS-safelisted content-type，不會觸發 OPTIONS Preflight
+        // 並配合 mode: 'cors' 與 redirect: 'follow' 追蹤 GAS 302 回傳的 JSON 結果
+        const response = await fetch(url, {
+          method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        const rawText = await response.text();
+        const { parsed } = parseGasResponse(response, rawText);
+
+        let detailText = `同步成功（data.phase = "${payload.phase}"）`;
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.message) {
+            detailText = parsed.message;
+          } else if (parsed.sheetName) {
+            detailText = `已寫入工作頁「${parsed.sheetName}」${parsed.row && parsed.col ? `（第 ${parsed.row} 列、第 ${parsed.col} 欄）` : ''}`;
+          }
+          if (Array.isArray(parsed.availableSheets) && parsed.availableSheets.length > 0) {
+            detailText += `｜現有工作頁：${parsed.availableSheets.join(', ')}`;
+          }
+        }
+
+        lastSyncState = {
+          status: 'ok',
+          summary,
+          detail: detailText,
+          time: formatTimeNow(),
+          retryPayload: null,
+          retryLabel: ''
+        };
+        refreshSyncIndicators('ok');
+        renderSyncStatusUI();
+
+        if (showSuccessToast) {
+          showToast(parsed && parsed.message ? parsed.message : successMessage, 'success');
+        }
+        return { ok: true, data: parsed, rawText };
+      } catch (err) {
+        clearTimeout(timeoutId);
+        const isLocalFile = window.location.protocol === 'file:' || window.location.protocol === 'content:';
+
+        // 若從手機本機檔案 (file:// 或 content://) 開啟，瀏覽器因 Origin 為 null 會阻擋 CORS 讀取回應，
+        // 改以 no-cors 送出簡單 POST（Content-Type: text/plain;charset=utf-8）讓資料仍可送達 Apps Script
+        if (err instanceof TypeError && isLocalFile) {
+          try {
+            await fetch(url, {
+              method: 'POST',
+              mode: 'no-cors',
+              redirect: 'follow',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(payload)
+            });
+            const opaqueMsg = `已以本機檔案相容模式送出 POST（data.phase = "${payload.phase}"）。因目前以本機檔案開啟，瀏覽器無法讀取 Google 回應，請打開《增肌》確認是否已寫入；若仍未寫入，請按「用瀏覽器直接打開 /exec 檢查權限」確認是否設為「所有人」。`;
+            lastSyncState = {
+              status: 'opaque',
+              summary,
+              detail: opaqueMsg,
+              time: formatTimeNow(),
+              retryPayload: null,
+              retryLabel: ''
+            };
+            refreshSyncIndicators('opaque');
+            renderSyncStatusUI();
+            if (showSuccessToast) {
+              showToast('已以本機模式送出同步請求（請到 Google Sheet 確認寫入）', 'info', 3800);
+            }
+            return { ok: true, opaque: true };
+          } catch (noCorsErr) {
+            // 連 no-cors 都失敗代表真係離線或網址無法連接
+          }
+        }
+
+        let friendlyMsg = err && err.message ? err.message : '未知錯誤';
+        if (err && err.name === 'AbortError') {
+          friendlyMsg = '連線逾時（15 秒內未收到 Google 回應），請檢查網路或稍後重試';
+        } else if (err instanceof TypeError) {
+          friendlyMsg = `無法連線或被 CORS 阻擋（${err.message || 'Failed to fetch'}）。${
+            isLocalFile
+              ? '請確認手機網路正常，並按下方「用瀏覽器直接打開 /exec 檢查權限」確認 Apps Script 部署設為「誰可以存取：所有人」且網址以 /exec 結尾。'
+              : '請檢查網路連線，並確認 Apps Script 部署設定「執行身分：我」、「誰可以存取：所有人」及使用最新 /exec 網址。'
+          }`;
+        }
+
+        lastSyncState = {
+          status: 'error',
+          summary,
+          detail: friendlyMsg,
+          time: formatTimeNow(),
+          retryPayload: payload,
+          retryLabel: summary
+        };
+        refreshSyncIndicators('error');
+        renderSyncStatusUI();
+        showToast(`Google Sheet 同步失敗：${friendlyMsg}`, 'error');
+        return { ok: false, error: friendlyMsg };
+      }
+    }
+
+    // =========================================================================
+    // 4. 渲染頂部導航（Phase & Week 1-12）
+    // =========================================================================
+    function renderTopBar() {
+      const phaseSelect = document.getElementById('phaseSelect');
+      phaseSelect.innerHTML = '';
+      appState.phases.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === appState.currentPhase) opt.selected = true;
+        phaseSelect.appendChild(opt);
+      });
+
+      const weekTabs = document.getElementById('weekTabs');
+      weekTabs.innerHTML = '';
+      for (let w = 1; w <= 12; w++) {
+        const isCurrent = w === appState.currentWeek;
+        const hasLogs = appState.exercises.some(ex => Boolean(appState.logs[`${appState.currentPhase}_${w}_${ex.id}`]));
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `relative shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+          isCurrent
+            ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/25'
+            : hasLogs
+              ? 'bg-slate-800 text-slate-100 border border-slate-700'
+              : 'bg-slate-900 text-slate-500 border border-slate-800'
+        }`;
+        btn.textContent = `W${w}`;
+
+        if (hasLogs && !isCurrent) {
+          const dot = document.createElement('span');
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 absolute top-1 right-1';
+          btn.appendChild(dot);
+        }
+
+        btn.addEventListener('click', () => {
+          appState.currentWeek = w;
+          isUntrainedExpanded = false;
+          persistState();
+          renderTopBar();
+          renderWorkoutView();
+        });
+
+        weekTabs.appendChild(btn);
+      }
+    }
+
+    // =========================================================================
+    // 5. 渲染「今日訓練」分頁（五大部位 + 主力動作 + 上次無訓練折疊）
+    // =========================================================================
+    function renderWorkoutView() {
+      const muscleGrid = document.getElementById('muscleGroupGrid');
+      const lastBanner = document.getElementById('lastTrainedBanner');
+      muscleGrid.innerHTML = '';
+
+      const lastSession = findMostRecentTrainedSession();
+      if (lastSession) {
+        const names = MUSCLE_GROUPS
+          .filter(g => lastSession.groups.has(g.id))
+          .map(g => g.name)
+          .join('、');
+        lastBanner.textContent = `上次 (P${lastSession.phase} W${lastSession.week})：練咗「${names}」`;
+      } else {
+        lastBanner.textContent = '';
+      }
+
+      MUSCLE_GROUPS.forEach(group => {
+        const isSelected = appState.currentMuscleGroup === group.id;
+        const wasTrainedLast = lastSession ? lastSession.groups.has(group.id) : false;
+
+        const groupExs = appState.exercises.filter(ex => ex.group === group.id);
+        const doneCount = groupExs.filter(ex => Boolean(appState.logs[`${appState.currentPhase}_${appState.currentWeek}_${ex.id}`])).length;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+
+        let styleClasses = '';
+        if (isSelected) {
+          styleClasses = 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-lg shadow-emerald-500/20';
+        } else if (wasTrainedLast) {
+          styleClasses = 'bg-amber-500/15 text-amber-300 border-amber-400/70';
+        } else if (doneCount > 0) {
+          styleClasses = 'bg-slate-800 text-white border-emerald-500/40';
+        } else {
+          styleClasses = 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800/70';
+        }
+
+        btn.className = `relative flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition active:scale-95 ${styleClasses}`;
+        btn.innerHTML = `
+          ${wasTrainedLast ? `<span class="absolute -top-1.5 right-1 text-[9px] font-extrabold px-1.5 rounded-full ${isSelected ? 'bg-amber-300 text-slate-950' : 'bg-amber-500 text-slate-950'}">上次</span>` : ''}
+          <span class="text-base font-extrabold leading-tight">${group.name}</span>
+          <span class="text-[10px] font-bold mt-0.5 ${
+            isSelected
+              ? 'text-slate-900/80'
+              : wasTrainedLast
+                ? 'text-amber-300/80'
+                : doneCount > 0
+                  ? 'text-emerald-400'
+                  : 'text-slate-500'
+          }">${doneCount}/${groupExs.length}</span>
+        `;
+
+        btn.addEventListener('click', () => {
+          appState.currentMuscleGroup = group.id;
+          isUntrainedExpanded = false;
+          persistState();
+          renderWorkoutView();
+        });
+
+        muscleGrid.appendChild(btn);
+      });
+
+      // 更新當前部位摘要
+      const activeGroupObj = MUSCLE_GROUPS.find(g => g.id === appState.currentMuscleGroup) || MUSCLE_GROUPS[0];
+      const groupExercises = appState.exercises.filter(ex => ex.group === appState.currentMuscleGroup);
+      const completedCount = groupExercises.filter(ex => Boolean(appState.logs[`${appState.currentPhase}_${appState.currentWeek}_${ex.id}`])).length;
+
+      document.getElementById('periodSubtitle').textContent = `Phase ${appState.currentPhase} · Week ${appState.currentWeek} · ${activeGroupObj.name}`;
+      document.getElementById('progressSummaryText').textContent = `已完成 ${completedCount} / ${groupExercises.length} 個動作`;
+
+      const container = document.getElementById('exerciseCardsContainer');
+      container.innerHTML = '';
+
+      if (groupExercises.length === 0) {
+        container.innerHTML = `
+          <div class="bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl p-6 text-center">
+            <p class="text-sm font-semibold text-slate-400 mb-1">「${activeGroupObj.name}」暫時未有動作</p>
+            <p class="text-xs text-slate-500">可前往底部「動作與設定」新增此部位動作</p>
+          </div>
+        `;
+        return;
+      }
+
+      // 找出此部位上一次訓練週次，區分主力動作與上次無訓練動作
+      let lastGroupWeek = null;
+      for (let w = appState.currentWeek - 1; w >= 1; w--) {
+        if (groupExercises.some(ex => Boolean(appState.logs[`${appState.currentPhase}_${w}_${ex.id}`]))) {
+          lastGroupWeek = { phase: appState.currentPhase, week: w };
+          break;
+        }
+      }
+      if (!lastGroupWeek) {
+        const sortedPhases = [...appState.phases].sort((a, b) => b.id - a.id);
+        for (const ph of sortedPhases) {
+          if (ph.id >= appState.currentPhase) continue;
+          for (let w = 12; w >= 1; w--) {
+            if (groupExercises.some(ex => Boolean(appState.logs[`${ph.id}_${w}_${ex.id}`]))) {
+              lastGroupWeek = { phase: ph.id, week: w };
+              break;
+            }
+          }
+          if (lastGroupWeek) break;
+        }
+      }
+
+      const mainExercises = [];
+      const untrainedExercises = [];
+
+      groupExercises.forEach(ex => {
+        const currentEntry = appState.logs[`${appState.currentPhase}_${appState.currentWeek}_${ex.id}`];
+        const prevRecord = findPreviousEntryForExercise(ex.id, appState.currentPhase, appState.currentWeek);
+        const wasTrainedInLastGroupSession = lastGroupWeek
+          ? Boolean(appState.logs[`${lastGroupWeek.phase}_${lastGroupWeek.week}_${ex.id}`])
+          : true;
+
+        if (currentEntry || wasTrainedInLastGroupSession) {
+          mainExercises.push({ ex, currentEntry, prevRecord });
+        } else {
+          untrainedExercises.push({ ex, currentEntry, prevRecord });
+        }
+      });
+
+      const buildCard = ({ ex, currentEntry, prevRecord }) => {
+        const style = currentEntry ? getBrandStyle(currentEntry.color) : null;
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-3.5 border transition cursor-pointer active:scale-[0.99] ${
+          currentEntry
+            ? `bg-slate-900 ${style.cardBorderClass}`
+            : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+        }`;
+
+        const prevText = prevRecord
+          ? `上次 (P${prevRecord.phase} W${prevRecord.week}): ${formatEntryText(prevRecord.entry)}`
+          : '上次無訓練紀錄';
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-white truncate">${ex.name}</h3>
+                ${currentEntry ? '<span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>' : ''}
+              </div>
+              <p class="text-xs text-slate-400 font-mono mt-0.5 truncate">${prevText}</p>
+            </div>
+            <div class="shrink-0">
+              ${
+                currentEntry
+                  ? `<span class="inline-flex items-center gap-1.5 font-mono text-sm font-extrabold px-3 py-1.5 rounded-xl border ${style.badgeClass}">
+                      <span class="w-2.5 h-2.5 rounded-full shrink-0 ${style.dotClass}"></span>
+                      <span>${formatEntryText(currentEntry)}</span>
+                    </span>`
+                  : `<span class="inline-block text-xs font-bold text-slate-300 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700">+ 紀錄</span>`
+              }
+            </div>
+          </div>
+        `;
+
+        card.addEventListener('click', () => openLogModal(ex));
+        return card;
+      };
+
+      mainExercises.forEach(item => container.appendChild(buildCard(item)));
+
+      if (untrainedExercises.length > 0) {
+        const accordionBtn = document.createElement('button');
+        accordionBtn.type = 'button';
+        accordionBtn.className = 'w-full flex items-center justify-between bg-slate-900/40 hover:bg-slate-900/80 border border-dashed border-slate-700 rounded-2xl px-4 py-3 text-xs font-bold text-slate-400 transition active:scale-[0.99]';
+        accordionBtn.innerHTML = `
+          <span class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-lg bg-slate-800 text-slate-200 flex items-center justify-center text-[11px]">${untrainedExercises.length}</span>
+            <span>其他動作（上次無訓練）</span>
+          </span>
+          <span class="flex items-center gap-1 text-slate-300">
+            <span>${isUntrainedExpanded ? '收起' : '點選展開'}</span>
+            <svg class="w-4 h-4 transition-transform duration-200 ${isUntrainedExpanded ? 'rotate-180' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </span>
+        `;
+        accordionBtn.addEventListener('click', () => {
+          isUntrainedExpanded = !isUntrainedExpanded;
+          renderWorkoutView();
+        });
+        container.appendChild(accordionBtn);
+
+        if (isUntrainedExpanded) {
+          const listWrap = document.createElement('div');
+          listWrap.className = 'space-y-2.5';
+          untrainedExercises.forEach(item => listWrap.appendChild(buildCard(item)));
+          container.appendChild(listWrap);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. 單手快速輸入 Modal 邏輯
+    // =========================================================================
+    function openLogModal(exercise) {
+      editingExercise = exercise;
+      const groupObj = MUSCLE_GROUPS.find(g => g.id === exercise.group);
+      document.getElementById('modalBadge').textContent = `Phase ${appState.currentPhase} · Week ${appState.currentWeek} · ${groupObj ? groupObj.name : ''}`;
+      document.getElementById('modalTitle').textContent = exercise.name;
+
+      const existing = appState.logs[`${appState.currentPhase}_${appState.currentWeek}_${exercise.id}`];
+      const prev = findPreviousEntryForExercise(exercise.id, appState.currentPhase, appState.currentWeek);
+
+      const prevBox = document.getElementById('modalPrevBox');
+      if (prev) {
+        prevBox.classList.remove('hidden');
+        document.getElementById('modalPrevValue').textContent = `P${prev.phase} W${prev.week}: ${formatEntryText(prev.entry)}`;
+        document.getElementById('copyPrevValueBtn').onclick = () => {
+          draftLog = {
+            color: prev.entry.color || 'none',
+            prefix: prev.entry.prefix || '',
+            weight: prev.entry.weight ?? '',
+            reps: prev.entry.reps || 10,
+            sets: prev.entry.sets || 4,
+            stars: prev.entry.stars ?? 4,
+            note: prev.entry.note || ''
+          };
+          syncLogModalUI();
+          showToast('已帶入上次紀錄數值');
+        };
+      } else {
+        prevBox.classList.add('hidden');
+      }
+
+      if (existing) {
+        draftLog = { ...existing, color: existing.color || 'none' };
+        document.getElementById('clearLogBtn').classList.remove('hidden');
+      } else if (prev) {
+        draftLog = { ...prev.entry, color: prev.entry.color || 'none' };
+        document.getElementById('clearLogBtn').classList.add('hidden');
+      } else {
+        draftLog = { color: 'none', prefix: '', weight: '25', reps: 10, sets: 4, stars: 4, note: '' };
+        document.getElementById('clearLogBtn').classList.add('hidden');
+      }
+
+      syncLogModalUI();
+      document.getElementById('logModal').classList.remove('hidden');
+    }
+
+    function syncLogModalUI() {
+      // 純色圓點
+      document.querySelectorAll('.color-dot-btn').forEach(btn => {
+        const isSelected = btn.dataset.color === draftLog.color;
+        btn.className = `color-dot-btn h-10 rounded-xl border flex items-center justify-center transition ${
+          isSelected
+            ? 'bg-slate-800 border-emerald-400 ring-2 ring-emerald-400/40 scale-105'
+            : 'bg-slate-950 border-slate-800 opacity-75 hover:opacity-100'
+        }`;
+      });
+
+      // 文字前綴
+      document.querySelectorAll('.prefix-btn').forEach(btn => {
+        const isSelected = btn.dataset.prefix === draftLog.prefix;
+        btn.className = `prefix-btn py-2 rounded-xl text-[11px] font-bold border transition ${
+          isSelected
+            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+            : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+        }`;
+      });
+
+      document.getElementById('weightInput').value = draftLog.weight;
+      document.getElementById('repsInput').value = draftLog.reps;
+      document.getElementById('setsInput').value = draftLog.sets;
+      document.getElementById('noteInput').value = draftLog.note || '';
+
+      // 完成度星號
+      document.querySelectorAll('.star-rate-btn').forEach(btn => {
+        const isSelected = Number(btn.dataset.stars) === Number(draftLog.stars);
+        btn.className = `star-rate-btn py-2.5 rounded-xl text-xs font-bold border transition ${
+          isSelected
+            ? 'bg-amber-400 text-slate-950 border-amber-300'
+            : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+        }`;
+      });
+
+      const starLabels = ['無星號', '1 粒星 (*)', '2 粒星 (**)', '3 粒星 (***)', '4 粒星 (****)'];
+      document.getElementById('starStatusLabel').textContent = starLabels[draftLog.stars] || '';
+
+      const style = getBrandStyle(draftLog.color);
+      document.getElementById('livePreviewText').innerHTML = `
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full ${style.dotClass}"></span>
+          <span>${formatEntryText(draftLog) || '—'}</span>
+        </span>
+      `;
+    }
+
+    function closeLogModal() {
+      document.getElementById('logModal').classList.add('hidden');
+      editingExercise = null;
+    }
+
+    // =========================================================================
+    // 7. 渲染「進度與總表」分頁
+    // =========================================================================
+    function renderProgressView() {
+      const select = document.getElementById('chartExerciseSelect');
+      const prevVal = select.value;
+      select.innerHTML = '';
+      appState.exercises.forEach(ex => {
+        const g = MUSCLE_GROUPS.find(item => item.id === ex.group);
+        const opt = document.createElement('option');
+        opt.value = ex.id;
+        opt.textContent = `[${g ? g.name : ''}] ${ex.name}`;
+        select.appendChild(opt);
+      });
+      if (prevVal && appState.exercises.some(e => e.id === prevVal)) {
+        select.value = prevVal;
+      }
+
+      renderTrendChart(select.value);
+      renderMatrixSection();
+    }
+
+    function renderTrendChart(exerciseId) {
+      const wrapper = document.getElementById('chartWrapper');
+      const pts = [];
+      for (let w = 1; w <= 12; w++) {
+        const entry = appState.logs[`${appState.currentPhase}_${w}_${exerciseId}`];
+        if (entry) {
+          const val = extractNumericWeight(entry.weight);
+          if (val > 0) {
+            pts.push({ week: w, weight: val, color: entry.color || 'none' });
+          }
+        }
+      }
+
+      if (pts.length === 0) {
+        wrapper.innerHTML = `<span class="text-xs text-slate-500">Phase ${appState.currentPhase} 暫無此動作有效重量數據</span>`;
+        return;
+      }
+
+      const svgW = 340;
+      const svgH = 140;
+      const padX = 28;
+      const padY = 24;
+
+      const values = pts.map(p => p.weight);
+      const minVal = Math.max(0, Math.min(...values) - 5);
+      const maxVal = Math.max(...values) + 5;
+      const span = maxVal - minVal || 1;
+
+      const coords = pts.map((p, idx) => {
+        const x = pts.length === 1 ? svgW / 2 : padX + (idx / (pts.length - 1)) * (svgW - padX * 2);
+        const y = svgH - padY - ((p.weight - minVal) / span) * (svgH - padY * 2);
+        return { ...p, x, y };
+      });
+
+      const linePoints = coords.map(c => `${c.x},${c.y}`).join(' ');
+      const dotsMarkup = coords.map(c => {
+        const hex = getBrandStyle(c.color).chartHex;
+        return `
+          <g>
+            <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="${hex}" stroke="#f8fafc" stroke-width="1.2" />
+            <text x="${c.x}" y="${c.y - 8}" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="bold">${c.weight}</text>
+            <text x="${c.x}" y="${svgH - 6}" text-anchor="middle" fill="#64748b" font-size="9">W${c.week}</text>
+          </g>
+        `;
+      }).join('');
+
+      wrapper.innerHTML = `
+        <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-full overflow-visible">
+          <line x1="${padX}" y1="${svgH - padY}" x2="${svgW - padX}" y2="${svgH - padY}" stroke="#1e293b" stroke-width="1" />
+          ${coords.length > 1 ? `<polyline fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${linePoints}" />` : ''}
+          ${dotsMarkup}
+        </svg>
+      `;
+    }
+
+    function renderMatrixSection() {
+      document.getElementById('matrixHeaderTitle').textContent = `Phase ${appState.currentPhase} 12 週總表`;
+
+      const pillsWrap = document.getElementById('matrixFilterPills');
+      pillsWrap.innerHTML = '';
+      [{ id: 'all', name: '全部' }, ...MUSCLE_GROUPS].forEach(item => {
+        const active = matrixFilterGroup === item.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-2 py-1 rounded-lg text-[11px] font-bold transition ${
+          active ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+        }`;
+        btn.textContent = item.name;
+        btn.addEventListener('click', () => {
+          matrixFilterGroup = item.id;
+          renderMatrixSection();
+        });
+        pillsWrap.appendChild(btn);
+      });
+
+      const table = document.getElementById('matrixTable');
+      let thead = '<thead><tr class="bg-slate-950 text-slate-400 border-b border-slate-800"><th class="py-2 px-2.5 sticky left-0 bg-slate-950 z-10 font-bold">動作</th>';
+      for (let w = 1; w <= 12; w++) {
+        thead += `<th class="py-2 px-2.5 font-semibold text-center ${w === appState.currentWeek ? 'text-emerald-400' : ''}">W${w}</th>`;
+      }
+      thead += '</tr></thead>';
+
+      const rowsData = matrixFilterGroup === 'all'
+        ? appState.exercises
+        : appState.exercises.filter(ex => ex.group === matrixFilterGroup);
+
+      let tbody = '<tbody class="divide-y divide-slate-800/80">';
+      rowsData.forEach(ex => {
+        const g = MUSCLE_GROUPS.find(item => item.id === ex.group);
+        tbody += `<tr class="hover:bg-slate-800/40"><td class="py-2 px-2.5 font-bold text-slate-200 sticky left-0 bg-slate-900 z-10 border-r border-slate-800"><span class="text-[10px] text-slate-500 mr-1">[${g ? g.name : ''}]</span>${ex.name}</td>`;
+        for (let w = 1; w <= 12; w++) {
+          const entry = appState.logs[`${appState.currentPhase}_${w}_${ex.id}`];
+          const formatted = entry ? formatEntryText(entry) : '';
+          const cellBg = entry ? getBrandStyle(entry.color).cellClass : '';
+          tbody += `<td data-ex-id="${ex.id}" data-wk="${w}" class="matrix-cell-btn py-2 px-2.5 font-mono text-center cursor-pointer transition ${
+            formatted ? `${cellBg} font-bold` : 'text-slate-600'
+          }">${formatted || '·'}</td>`;
+        }
+        tbody += '</tr>';
+      });
+      tbody += '</tbody>';
+
+      table.innerHTML = thead + tbody;
+
+      table.querySelectorAll('.matrix-cell-btn').forEach(td => {
+        td.addEventListener('click', () => {
+          const exObj = appState.exercises.find(e => e.id === td.dataset.exId);
+          const wk = Number(td.dataset.wk);
+          if (exObj) {
+            appState.currentWeek = wk;
+            appState.currentMuscleGroup = exObj.group;
+            persistState();
+            renderTopBar();
+            renderWorkoutView();
+            openLogModal(exObj);
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 8. 渲染「動作與設定」分頁
+    // =========================================================================
+    function renderSettingsView() {
+      document.getElementById('gasUrlInput').value = getSavedGasUrl();
+      refreshSyncIndicators();
+
+      // 分頁名稱格式按鈕與預覽
+      const currentFmt = getSheetPhaseFormat();
+      const samplePhaseName = getTargetPhaseSheetName(appState.currentPhase);
+      const previewEl = document.getElementById('sheetPhasePreviewText');
+      if (previewEl) {
+        previewEl.textContent = `data.phase = "${samplePhaseName}"`;
+      }
+      document.querySelectorAll('.phase-format-btn').forEach(btn => {
+        const active = btn.dataset.phaseFormat === currentFmt;
+        btn.className = `phase-format-btn py-1.5 px-2 rounded-lg text-xs font-bold border transition ${
+          active
+            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+        }`;
+      });
+      renderSyncStatusUI();
+
+      // 新增動作部位選擇器
+      const newGroupWrap = document.getElementById('newExGroupSelector');
+      newGroupWrap.innerHTML = '';
+      MUSCLE_GROUPS.forEach(g => {
+        const active = newExGroup === g.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `py-2 rounded-xl text-xs font-bold border transition ${
+          active
+            ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+            : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+        }`;
+        btn.textContent = g.name;
+        btn.addEventListener('click', () => {
+          newExGroup = g.id;
+          renderSettingsView();
+        });
+        newGroupWrap.appendChild(btn);
+      });
+
+      // 管理動作部位篩選
+      const manageTabs = document.getElementById('manageGroupTabs');
+      manageTabs.innerHTML = '';
+      MUSCLE_GROUPS.forEach(g => {
+        const active = manageExGroup === g.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+          active ? 'bg-slate-800 text-emerald-400 border border-emerald-500/40' : 'text-slate-400 hover:text-slate-200'
+        }`;
+        btn.textContent = g.name;
+        btn.addEventListener('click', () => {
+          manageExGroup = g.id;
+          renderSettingsView();
+        });
+        manageTabs.appendChild(btn);
+      });
+
+      // 管理動作列表
+      const listWrap = document.getElementById('manageExList');
+      listWrap.innerHTML = '';
+      const filtered = appState.exercises.filter(ex => ex.group === manageExGroup);
+
+      if (filtered.length === 0) {
+        listWrap.innerHTML = `<p class="text-xs text-slate-500 py-4 text-center">此部位暫無動作</p>`;
+        return;
+      }
+
+      filtered.forEach((ex, index) => {
+        const globalIdx = appState.exercises.findIndex(item => item.id === ex.id);
+        const row = document.createElement('div');
+        row.className = 'py-2.5 flex items-center justify-between gap-2';
+        row.innerHTML = `
+          <span class="text-xs font-bold text-slate-200">${index + 1}. ${ex.name}</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-move="up" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs ${index === 0 ? 'opacity-30 pointer-events-none' : ''}">↑</button>
+            <button type="button" data-move="down" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs ${index === filtered.length - 1 ? 'opacity-30 pointer-events-none' : ''}">↓</button>
+            <button type="button" data-move="del" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 text-xs font-bold">刪除</button>
+          </div>
+        `;
+
+        row.querySelector('[data-move="up"]').addEventListener('click', () => {
+          if (index > 0) {
+            const prevGlobalIdx = appState.exercises.findIndex(item => item.id === filtered[index - 1].id);
+            [appState.exercises[prevGlobalIdx], appState.exercises[globalIdx]] = [appState.exercises[globalIdx], appState.exercises[prevGlobalIdx]];
+            persistState();
+            renderSettingsView();
+            renderWorkoutView();
+          }
+        });
+
+        row.querySelector('[data-move="down"]').addEventListener('click', () => {
+          if (index < filtered.length - 1) {
+            const nextGlobalIdx = appState.exercises.findIndex(item => item.id === filtered[index + 1].id);
+            [appState.exercises[nextGlobalIdx], appState.exercises[globalIdx]] = [appState.exercises[globalIdx], appState.exercises[nextGlobalIdx]];
+            persistState();
+            renderSettingsView();
+            renderWorkoutView();
+          }
+        });
+
+        row.querySelector('[data-move="del"]').addEventListener('click', () => {
+          appState.exercises = appState.exercises.filter(item => item.id !== ex.id);
+          persistState();
+          renderSettingsView();
+          renderWorkoutView();
+          showToast(`已刪除動作：${ex.name}`);
+        });
+
+        listWrap.appendChild(row);
+      });
+    }
+
+    // =========================================================================
+    // 9. 綁定所有按鈕與事件監聽器
+    // =========================================================================
+    function switchNavTab(target) {
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`view-${target}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab').forEach(b => {
+        const isTarget = b.dataset.nav === target;
+        b.className = isTarget
+          ? 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-emerald-400 font-bold text-xs transition'
+          : 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold text-xs transition';
+      });
+
+      if (target === 'workout') renderWorkoutView();
+      if (target === 'progress') renderProgressView();
+      if (target === 'settings') renderSettingsView();
+    }
+
+    function bindAllEvents() {
+      // 底部導航分頁切換
+      document.querySelectorAll('.nav-tab').forEach(tabBtn => {
+        tabBtn.addEventListener('click', () => switchNavTab(tabBtn.dataset.nav));
+      });
+
+      // 同步失敗橫幅操作
+      document.getElementById('dismissSyncErrorBtn').addEventListener('click', () => {
+        document.getElementById('syncErrorBanner').classList.add('hidden');
+      });
+      document.getElementById('goSyncSettingsBtn').addEventListener('click', () => {
+        switchNavTab('settings');
+      });
+      document.getElementById('retrySyncBtn').addEventListener('click', async () => {
+        if (!lastSyncState.retryPayload) return;
+        const payload = lastSyncState.retryPayload;
+        const label = lastSyncState.retryLabel;
+        await syncToGoogleSheets(payload, {
+          showSuccessToast: true,
+          successMessage: '重試同步成功！',
+          actionLabel: label
+        });
+      });
+
+      // Phase 切換
+      document.getElementById('phaseSelect').addEventListener('change', (e) => {
+        appState.currentPhase = Number(e.target.value);
+        persistState();
+        renderTopBar();
+        renderWorkoutView();
+      });
+
+      // 新增 Phase 階段（並同步在 Google Sheet 開新工作頁）
+      document.getElementById('addPhaseBtn').addEventListener('click', async () => {
+        const maxPhaseId = appState.phases.reduce((max, p) => Math.max(max, p.id), 0);
+        const newPhaseId = maxPhaseId + 1;
+        appState.phases.unshift({ id: newPhaseId, name: `Phase ${newPhaseId}` });
+        appState.currentPhase = newPhaseId;
+        appState.currentWeek = 1;
+        persistState();
+        renderTopBar();
+        renderWorkoutView();
+
+        const hasUrl = Boolean(getSavedGasUrl());
+        if (!hasUrl) {
+          showToast(`已建立 Phase ${newPhaseId}`);
+          return;
+        }
+
+        showToast(`已建立 Phase ${newPhaseId}，正在同步至 Google Sheet...`);
+        const payload = buildSheetPayload('createPhase', { phaseId: newPhaseId, week: 1 });
+        await syncToGoogleSheets(payload, {
+          showSuccessToast: true,
+          successMessage: `已建立 Phase ${newPhaseId} 並同步至 Google Sheet`,
+          actionLabel: `建立 ${payload.phase}`
+        });
+      });
+
+      // 一鍵帶入上週課表
+      document.getElementById('copyPrevWeekBtn').addEventListener('click', () => {
+        if (appState.currentWeek <= 1) {
+          showToast('目前已經是 Week 1');
+          return;
+        }
+        const prevW = appState.currentWeek - 1;
+        let count = 0;
+        appState.exercises
+          .filter(ex => ex.group === appState.currentMuscleGroup)
+          .forEach(ex => {
+            const prevEntry = appState.logs[`${appState.currentPhase}_${prevW}_${ex.id}`];
+            const currKey = `${appState.currentPhase}_${appState.currentWeek}_${ex.id}`;
+            if (prevEntry && !appState.logs[currKey]) {
+              appState.logs[currKey] = { ...prevEntry };
+              count++;
+            }
+          });
+        if (count > 0) {
+          persistState();
+          renderWorkoutView();
+          showToast(`已帶入 W${prevW} 共 ${count} 個動作數據`);
+        } else {
+          showToast(`W${prevW} 此部位無可帶入的新數據`);
+        }
+      });
+
+      // 紀錄 Modal 關閉
+      document.getElementById('closeLogModalBtn').addEventListener('click', closeLogModal);
+      document.getElementById('logModalBackdrop').addEventListener('click', closeLogModal);
+
+      // 純色圓點選擇
+      document.querySelectorAll('.color-dot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draftLog.color = btn.dataset.color;
+          syncLogModalUI();
+        });
+      });
+
+      // 文字前綴選擇
+      document.querySelectorAll('.prefix-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draftLog.prefix = btn.dataset.prefix;
+          if (draftLog.prefix === '自重' && draftLog.weight === '25') {
+            draftLog.weight = '';
+          }
+          syncLogModalUI();
+        });
+      });
+
+      // 重量增減
+      document.querySelectorAll('.weight-delta-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const delta = parseFloat(btn.dataset.delta);
+          const current = parseFloat(draftLog.weight) || 0;
+          const next = Math.max(0, Math.round((current + delta) * 100) / 100);
+          draftLog.weight = String(next);
+          syncLogModalUI();
+        });
+      });
+
+      document.getElementById('weightInput').addEventListener('input', (e) => {
+        draftLog.weight = e.target.value;
+        syncLogModalUI();
+      });
+
+      // 次數 & 組數增減
+      document.getElementById('repsMinusBtn').addEventListener('click', () => {
+        draftLog.reps = Math.max(1, Number(draftLog.reps) - 1);
+        syncLogModalUI();
+      });
+      document.getElementById('repsPlusBtn').addEventListener('click', () => {
+        draftLog.reps = Number(draftLog.reps) + 1;
+        syncLogModalUI();
+      });
+      document.getElementById('repsInput').addEventListener('input', (e) => {
+        draftLog.reps = parseInt(e.target.value, 10) || 1;
+        syncLogModalUI();
+      });
+
+      document.getElementById('setsMinusBtn').addEventListener('click', () => {
+        draftLog.sets = Math.max(1, Number(draftLog.sets) - 1);
+        syncLogModalUI();
+      });
+      document.getElementById('setsPlusBtn').addEventListener('click', () => {
+        draftLog.sets = Number(draftLog.sets) + 1;
+        syncLogModalUI();
+      });
+      document.getElementById('setsInput').addEventListener('input', (e) => {
+        draftLog.sets = parseInt(e.target.value, 10) || 1;
+        syncLogModalUI();
+      });
+
+      // 星號評級
+      document.querySelectorAll('.star-rate-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draftLog.stars = Number(btn.dataset.stars);
+          syncLogModalUI();
+        });
+      });
+
+      // 備註與 deload
+      document.getElementById('noteInput').addEventListener('input', (e) => {
+        draftLog.note = e.target.value;
+        syncLogModalUI();
+      });
+      document.getElementById('deloadToggleBtn').addEventListener('click', () => {
+        draftLog.note = draftLog.note === 'deload' ? '' : 'deload';
+        syncLogModalUI();
+      });
+
+      // 儲存紀錄（即時同步寫入 Google Sheets）
+      document.getElementById('saveLogBtn').addEventListener('click', async () => {
+        if (!editingExercise) return;
+        const targetEx = { ...editingExercise };
+        const entryCopy = { ...draftLog };
+        const phaseId = appState.currentPhase;
+        const weekNum = appState.currentWeek;
+        const key = `${phaseId}_${weekNum}_${targetEx.id}`;
+
+        appState.logs[key] = entryCopy;
+        persistState();
+        closeLogModal();
+        renderTopBar();
+        renderWorkoutView();
+
+        const hasUrl = Boolean(getSavedGasUrl());
+        if (!hasUrl) {
+          showToast('已儲存訓練紀錄');
+          return;
+        }
+
+        showToast('已儲存本機，正在同步至 Google Sheet...');
+        const colorHex = getBrandStyle(entryCopy.color).sheetHex;
+        const payload = buildSheetPayload('saveCell', {
+          phaseId,
+          week: weekNum,
+          exerciseName: targetEx.name,
+          value: formatEntryText(entryCopy),
+          color: entryCopy.color || 'none',
+          bgColorHex: colorHex,
+          bgColor: colorHex
+        });
+
+        await syncToGoogleSheets(payload, {
+          showSuccessToast: true,
+          successMessage: '已儲存並同步至 Google Sheet',
+          actionLabel: `${payload.phase} W${weekNum} ${targetEx.name}`
+        });
+      });
+
+      // 清除單格紀錄
+      document.getElementById('clearLogBtn').addEventListener('click', async () => {
+        if (!editingExercise) return;
+        const targetEx = { ...editingExercise };
+        const phaseId = appState.currentPhase;
+        const weekNum = appState.currentWeek;
+        const key = `${phaseId}_${weekNum}_${targetEx.id}`;
+
+        delete appState.logs[key];
+        persistState();
+        closeLogModal();
+        renderTopBar();
+        renderWorkoutView();
+
+        if (!getSavedGasUrl()) {
+          showToast('已清除該週紀錄');
+          return;
+        }
+
+        showToast('已清除本機紀錄，正在同步至 Google Sheet...');
+        const payload = buildSheetPayload('saveCell', {
+          phaseId,
+          week: weekNum,
+          exerciseName: targetEx.name,
+          value: '',
+          color: 'none',
+          bgColorHex: '',
+          bgColor: ''
+        });
+
+        await syncToGoogleSheets(payload, {
+          showSuccessToast: true,
+          successMessage: '已清除紀錄並同步至 Google Sheet',
+          actionLabel: `清除 ${payload.phase} W${weekNum} ${targetEx.name}`
+        });
+      });
+
+      // 趨勢圖動作切換
+      document.getElementById('chartExerciseSelect').addEventListener('change', (e) => {
+        renderTrendChart(e.target.value);
+      });
+
+      // 新增動作
+      document.getElementById('addExBtn').addEventListener('click', () => {
+        const input = document.getElementById('newExNameInput');
+        const name = input.value.trim();
+        if (!name) {
+          showToast('請輸入動作名稱');
+          return;
+        }
+        appState.exercises.push({
+          id: `ex_${Date.now()}`,
+          name,
+          group: newExGroup
+        });
+        input.value = '';
+        manageExGroup = newExGroup;
+        persistState();
+        renderSettingsView();
+        renderWorkoutView();
+        showToast(`已新增動作：${name}`);
+      });
+
+      // 重置範例數據
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY);
+        appState = loadAppState();
+        renderTopBar();
+        renderWorkoutView();
+        renderSettingsView();
+        showToast('已還原預設課表與範例數據');
+      });
+
+      // Google Sheets 設定與教學 Modal
+      document.querySelectorAll('.phase-format-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          setSheetPhaseFormat(btn.dataset.phaseFormat);
+          renderSettingsView();
+          showToast(`已切換分頁名稱為「${getTargetPhaseSheetName()}」`, 'info');
+        });
+      });
+
+      document.getElementById('saveGasUrlBtn').addEventListener('click', () => {
+        const val = document.getElementById('gasUrlInput').value.replace(/\s+/g, '').trim();
+        document.getElementById('gasUrlInput').value = val;
+        if (!val) {
+          localStorage.removeItem(GAS_URL_KEY);
+          lastSyncState = { status: 'idle', summary: '', detail: '', time: '', retryPayload: null, retryLabel: '' };
+          refreshSyncIndicators();
+          renderSyncStatusUI();
+          showToast('已清除連線網址');
+          return;
+        }
+        const urlErr = validateGasUrl(val);
+        localStorage.setItem(GAS_URL_KEY, val);
+        if (urlErr) {
+          lastSyncState = { status: 'error', summary: '網址檢查', detail: urlErr, time: formatTimeNow(), retryPayload: null, retryLabel: '' };
+          refreshSyncIndicators('error');
+          renderSyncStatusUI();
+          showToast(urlErr, 'error');
+          return;
+        }
+        lastSyncState = { status: 'ok', summary: '已儲存網址', detail: '請按「測試連線」確認 Google Apps Script 權限與回應正常。', time: formatTimeNow(), retryPayload: null, retryLabel: '' };
+        refreshSyncIndicators('ok');
+        renderSyncStatusUI();
+        showToast('已儲存 Google Sheets 網址', 'success');
+      });
+
+      document.getElementById('testGasUrlBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('testGasUrlBtn');
+        const val = document.getElementById('gasUrlInput').value.replace(/\s+/g, '').trim();
+        document.getElementById('gasUrlInput').value = val;
+        if (!val) {
+          showToast('請先貼上 Apps Script 網址', 'error');
+          return;
+        }
+        localStorage.setItem(GAS_URL_KEY, val);
+        btn.disabled = true;
+        btn.textContent = '測試中...';
+        try {
+          const payload = buildSheetPayload('ping');
+          await syncToGoogleSheets(payload, {
+            showSuccessToast: true,
+            successMessage: `連線成功！（data.phase = "${payload.phase}"）`,
+            actionLabel: `測試連線 (${payload.phase})`
+          });
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '測試連線';
+        }
+      });
+
+      document.getElementById('openGasUrlBtn').addEventListener('click', () => {
+        const val = document.getElementById('gasUrlInput').value.replace(/\s+/g, '').trim();
+        const urlErr = validateGasUrl(val);
+        if (urlErr) {
+          showToast(urlErr, 'error');
+          return;
+        }
+        window.open(val, '_blank', 'noopener,noreferrer');
+      });
+
+      document.getElementById('openScriptModalBtn').addEventListener('click', () => {
+        document.getElementById('scriptCodeTextarea').value = GOOGLE_APPS_SCRIPT_CODE;
+        document.getElementById('scriptModal').classList.remove('hidden');
+      });
+
+      document.getElementById('closeScriptModalBtn').addEventListener('click', () => {
+        document.getElementById('scriptModal').classList.add('hidden');
+      });
+
+      document.getElementById('scriptModalBackdrop').addEventListener('click', () => {
+        document.getElementById('scriptModal').classList.add('hidden');
+      });
+
+      document.getElementById('copyScriptBtn').addEventListener('click', () => {
+        copyTextSafely(GOOGLE_APPS_SCRIPT_CODE, document.getElementById('scriptCodeTextarea'));
+      });
+    }
+
+    // 啟動應用程式
+    function bootApp() {
+      bindAllEvents();
+      refreshSyncIndicators();
+      renderTopBar();
+      renderWorkoutView();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
+    }
+  </script>
+</body>
+</html>
