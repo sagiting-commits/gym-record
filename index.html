@@ -177,18 +177,47 @@
         </p>
 
         <div class="space-y-2.5">
-          <textarea id="gasUrlInput" rows="2" placeholder="https://script.google.com/macros/s/....../exec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 break-all resize-none"></textarea>
+          <div>
+            <label class="text-[11px] font-bold text-slate-400 block mb-1">1. Web App 網址 (/exec)</label>
+            <textarea id="gasUrlInput" rows="2" placeholder="https://script.google.com/macros/s/....../exec" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 break-all resize-none"></textarea>
+          </div>
+
+          <!-- 32 位隨機密鑰（防未授權寫入 + Apps Script 錯 5 次鎖定 15 分鐘） -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="gasTokenInput" class="text-[11px] font-bold text-slate-300">2. 同步密鑰（32 位防爆破 Token）</label>
+              <button id="toggleTokenVisBtn" type="button" class="text-[11px] font-bold text-slate-400 hover:text-white">顯示</button>
+            </div>
+            <input id="gasTokenInput" type="password" autocomplete="off" placeholder="請按下方產生 32 位隨機密鑰" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="generateTokenBtn" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 font-bold text-[11px] py-1.5 px-2 rounded-lg border border-slate-700 transition">
+                產生 32 位隨機密鑰
+              </button>
+              <button id="copyTokenBtn" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold text-[11px] py-1.5 px-2 rounded-lg border border-slate-700 transition">
+                複製密鑰
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-500 leading-relaxed">
+              密鑰只存於你本機瀏覽器。配合新版 Script，連續輸錯 5 次即鎖定寫入 15 分鐘；「手機綁定連結」不會包含密鑰，需於手機另貼一次。
+            </p>
+          </div>
+
           <div class="grid grid-cols-2 gap-2">
             <button id="saveGasUrlBtn" type="button" class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl transition">
-              儲存網址
+              儲存設定
             </button>
             <button id="testGasUrlBtn" type="button" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs py-2.5 rounded-xl border border-slate-700 transition">
               測試連線
             </button>
           </div>
-          <button id="openGasUrlBtn" type="button" class="w-full bg-slate-950 hover:bg-slate-800 active:scale-95 text-slate-300 font-bold text-[11px] py-2 rounded-xl border border-slate-800 transition">
-            用瀏覽器直接打開 /exec 檢查權限（是否出現登入頁）
-          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="openGasUrlBtn" type="button" class="bg-slate-950 hover:bg-slate-800 active:scale-95 text-slate-300 font-bold text-[11px] py-2 px-2 rounded-xl border border-slate-800 transition">
+              檢查 /exec 權限
+            </button>
+            <button id="copyBindLinkBtn" type="button" class="bg-emerald-500/10 hover:bg-emerald-500/20 active:scale-95 text-emerald-300 font-bold text-[11px] py-2 px-2 rounded-xl border border-emerald-500/30 transition">
+              複製手機綁定連結
+            </button>
+          </div>
 
           <!-- 分頁名稱格式切換（已核對《增肌》試算表：Phase 8/9 分頁名稱為純數字 8、9） -->
           <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
@@ -428,6 +457,8 @@
         <li>複製產生的 <strong class="text-white">網頁應用程式網址 (/exec)</strong>，貼回「動作與設定」輸入框按「儲存網址」即可！</li>
       </ol>
 
+      <div id="scriptTokenHint" class="text-[11px] rounded-xl px-3 py-2 border"></div>
+
       <button id="copyScriptBtn" type="button" class="w-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold text-xs py-3 rounded-xl transition">
         一鍵複製 Google Apps Script 代碼
       </button>
@@ -449,6 +480,7 @@
     // =========================================================================
     const STORAGE_KEY = 'hk_hypertrophy_app_v4';
     const GAS_URL_KEY = 'hk_hypertrophy_gas_url_v4';
+    const GAS_TOKEN_KEY = 'hk_hypertrophy_gas_token_v1';
     const SHEET_PHASE_FORMAT_KEY = 'hk_hypertrophy_phase_format_v1';
 
     const MUSCLE_GROUPS = [
@@ -503,10 +535,17 @@
       }
     };
 
-    const GOOGLE_APPS_SCRIPT_CODE = `function doGet() {
+    function buildGoogleAppsScriptCode(secretToken = '') {
+      const escapedToken = String(secretToken || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return `// 同步密鑰（請與 App「動作與設定」中的 32 位密鑰保持一致）
+var SECRET_TOKEN = '${escapedToken}';
+var MAX_AUTH_FAILS = 5;
+var LOCK_SECONDS = 15 * 60; // 連續錯誤 5 次後鎖定 15 分鐘
+
+function doGet() {
   return ContentService.createTextOutput(JSON.stringify({
     status: 'ok',
-    message: '增肌訓練紀錄表 Web App 運作正常'
+    message: '增肌訓練紀錄表 Web App 運作正常（寫入需通過密鑰驗證）'
   })).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -516,6 +555,14 @@ function doPost(e) {
       throw new Error('未收到 POST body 內容');
     }
     var payload = JSON.parse(e.postData.contents);
+
+    // 密鑰驗證與防暴力試錯鎖定
+    var authErr = verifyTokenWithLockout(payload.token);
+    if (authErr) {
+      return ContentService.createTextOutput(JSON.stringify(authErr))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var targetSheetName = String(payload.phase || payload.sheetName || '9').trim();
     var sheet = findPhaseSheet(ss, targetSheetName, payload);
@@ -524,7 +571,7 @@ function doPost(e) {
     if (payload.action === 'ping') {
       return ContentService.createTextOutput(JSON.stringify({
         status: 'ok',
-        message: sheet ? ('連線成功，已找到工作頁「' + sheet.getName() + '」') : ('連線成功，但試算表暫無工作頁「' + targetSheetName + '」'),
+        message: sheet ? ('連線與密鑰驗證成功，已找到工作頁「' + sheet.getName() + '」') : ('連線與密鑰驗證成功，但試算表暫無工作頁「' + targetSheetName + '」'),
         spreadsheetName: ss.getName(),
         matchedSheet: sheet ? sheet.getName() : null,
         requestedPhase: targetSheetName,
@@ -583,6 +630,56 @@ function doPost(e) {
   }
 }
 
+function verifyTokenWithLockout(incomingToken) {
+  if (!SECRET_TOKEN) return null; // 若留空則不檢查密鑰
+  var cache = CacheService.getScriptCache();
+  var lockKey = 'gym_auth_locked';
+  var failKey = 'gym_auth_fails';
+
+  if (cache.get(lockKey)) {
+    return {
+      status: 'error',
+      code: 'LOCKED',
+      message: '密鑰連續錯誤已達上限，寫入功能已鎖定 15 分鐘'
+    };
+  }
+
+  var provided = String(incomingToken || '');
+  if (safeEquals(provided, SECRET_TOKEN)) {
+    cache.remove(failKey);
+    return null;
+  }
+
+  var fails = Number(cache.get(failKey) || 0) + 1;
+  if (fails >= MAX_AUTH_FAILS) {
+    cache.put(lockKey, '1', LOCK_SECONDS);
+    cache.remove(failKey);
+    return {
+      status: 'error',
+      code: 'LOCKED',
+      message: '密鑰錯誤達 ' + MAX_AUTH_FAILS + ' 次，已鎖定寫入 15 分鐘'
+    };
+  }
+
+  cache.put(failKey, String(fails), LOCK_SECONDS);
+  return {
+    status: 'error',
+    code: 'UNAUTHORIZED',
+    message: '同步密鑰錯誤，剩餘嘗試次數：' + (MAX_AUTH_FAILS - fails)
+  };
+}
+
+function safeEquals(a, b) {
+  var maxLen = Math.max(a.length, b.length);
+  var diff = a.length ^ b.length;
+  for (var i = 0; i < maxLen; i++) {
+    var ca = i < a.length ? a.charCodeAt(i) : 0;
+    var cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= (ca ^ cb);
+  }
+  return diff === 0;
+}
+
 function findPhaseSheet(ss, primaryName, payload) {
   var candidates = [];
   if (primaryName) candidates.push(primaryName);
@@ -616,6 +713,7 @@ function findOrAddExerciseRow(sheet, exerciseName) {
   sheet.getRange(newRow, 1).setValue(exerciseName).setFontWeight('bold');
   return newRow;
 }`;
+    }
 
     const INITIAL_STATE = {
       phases: [
@@ -813,6 +911,29 @@ function findOrAddExerciseRow(sheet, exerciseName) {
       }
     }
 
+    function getSavedGasToken() {
+      try {
+        return (localStorage.getItem(GAS_TOKEN_KEY) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function generateRandomToken(length = 32) {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const bytes = new Uint8Array(length);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      let result = '';
+      for (let i = 0; i < length; i++) {
+        result += alphabet[bytes[i] % alphabet.length];
+      }
+      return result;
+    }
+
     function getSheetPhaseFormat() {
       try {
         return localStorage.getItem(SHEET_PHASE_FORMAT_KEY) === 'phase' ? 'phase' : 'number';
@@ -851,27 +972,96 @@ function findOrAddExerciseRow(sheet, exerciseName) {
       }, timeout);
     }
 
-    function copyTextSafely(text, fallbackTextarea) {
-      if (fallbackTextarea) {
-        fallbackTextarea.value = text;
-        fallbackTextarea.focus();
-        fallbackTextarea.select();
+    function copyTextSafely(text, fallbackTextarea = null, successMsg = '已複製 Google Apps Script 代碼！') {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(successMsg, 'success');
+        }).catch(() => {
+          copyViaTempTextarea(text, fallbackTextarea, successMsg);
+        });
+        return;
       }
+      copyViaTempTextarea(text, fallbackTextarea, successMsg);
+    }
+
+    function copyViaTempTextarea(text, fallbackTextarea, successMsg) {
+      let targetEl = fallbackTextarea;
+      let isTemp = false;
+      if (!targetEl) {
+        targetEl = document.createElement('textarea');
+        targetEl.setAttribute('readonly', '');
+        targetEl.style.position = 'fixed';
+        targetEl.style.opacity = '0';
+        document.body.appendChild(targetEl);
+        isTemp = true;
+      }
+      targetEl.value = text;
+      targetEl.focus();
+      targetEl.select();
       try {
         const ok = document.execCommand('copy');
         if (ok) {
-          showToast('已複製 Google Apps Script 代碼！');
-          return;
+          showToast(successMsg, 'success');
+        } else {
+          showToast('請長按或全選文字框手動複製', 'info');
         }
-      } catch (e) {}
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => {
-          showToast('已複製 Google Apps Script 代碼！');
-        }).catch(() => {
-          showToast('請長按或全選下方文字框複製');
+      } catch (e) {
+        showToast('請長按或全選文字框手動複製', 'info');
+      } finally {
+        if (isTemp && targetEl.parentNode) {
+          targetEl.parentNode.removeChild(targetEl);
+        }
+      }
+    }
+
+    function buildMobileBindUrl(gasUrl) {
+      const base = `${window.location.origin}${window.location.pathname}`;
+      const params = new URLSearchParams();
+      params.set('gas', gasUrl);
+      params.set('fmt', getSheetPhaseFormat());
+      return `${base}?${params.toString()}`;
+    }
+
+    function applyBindingParamsFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const gasParam = (params.get('gas') || '').replace(/\s+/g, '').trim();
+        if (!gasParam) return false;
+
+        const fmtParam = params.get('fmt');
+        if (fmtParam === 'number' || fmtParam === 'phase') {
+          setSheetPhaseFormat(fmtParam);
+        }
+
+        const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+
+        const urlErr = validateGasUrl(gasParam);
+        if (urlErr) {
+          showToast(`綁定連結網址無效：${urlErr}`, 'error');
+          return false;
+        }
+
+        localStorage.setItem(GAS_URL_KEY, gasParam);
+        refreshSyncIndicators('ok');
+
+        if (!getSavedGasToken()) {
+          showToast('已自動綁定 /exec 網址！請於「動作與設定」貼上 32 位密鑰後按測試連線', 'info', 4500);
+          return true;
+        }
+
+        showToast('已自動綁定 Google Sheets 網址，正在測試連線...', 'info', 3000);
+        const payload = buildSheetPayload('ping');
+        syncToGoogleSheets(payload, {
+          showSuccessToast: true,
+          successMessage: `手機綁定並連線成功！（data.phase = "${payload.phase}"）`,
+          actionLabel: `手機自動綁定測試 (${payload.phase})`
         });
-      } else {
-        showToast('請全選下方文字框手動複製');
+        return true;
+      } catch (e) {
+        return false;
       }
     }
 
@@ -981,6 +1171,7 @@ function findOrAddExerciseRow(sheet, exerciseName) {
 
       return {
         action,
+        token: getSavedGasToken(),
         phase: targetPhase,
         sheetName: targetPhase,
         phaseId: targetPhaseId,
@@ -1762,6 +1953,7 @@ function findOrAddExerciseRow(sheet, exerciseName) {
     // =========================================================================
     function renderSettingsView() {
       document.getElementById('gasUrlInput').value = getSavedGasUrl();
+      document.getElementById('gasTokenInput').value = getSavedGasToken();
       refreshSyncIndicators();
 
       // 分頁名稱格式按鈕與預覽
@@ -2184,9 +2376,42 @@ function findOrAddExerciseRow(sheet, exerciseName) {
         });
       });
 
+      document.getElementById('toggleTokenVisBtn').addEventListener('click', () => {
+        const input = document.getElementById('gasTokenInput');
+        const btn = document.getElementById('toggleTokenVisBtn');
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        btn.textContent = isHidden ? '隱藏' : '顯示';
+      });
+
+      document.getElementById('generateTokenBtn').addEventListener('click', () => {
+        const newToken = generateRandomToken(32);
+        document.getElementById('gasTokenInput').value = newToken;
+        localStorage.setItem(GAS_TOKEN_KEY, newToken);
+        showToast('已產生 32 位隨機密鑰並儲存！記得更新並重新部署 Apps Script', 'success', 4000);
+      });
+
+      document.getElementById('copyTokenBtn').addEventListener('click', () => {
+        const val = document.getElementById('gasTokenInput').value.trim() || getSavedGasToken();
+        if (!val) {
+          showToast('請先產生或輸入密鑰', 'error');
+          return;
+        }
+        copyTextSafely(val, null, '已複製 32 位同步密鑰！');
+      });
+
       document.getElementById('saveGasUrlBtn').addEventListener('click', () => {
         const val = document.getElementById('gasUrlInput').value.replace(/\s+/g, '').trim();
+        const tokenVal = document.getElementById('gasTokenInput').value.trim();
         document.getElementById('gasUrlInput').value = val;
+        document.getElementById('gasTokenInput').value = tokenVal;
+
+        if (tokenVal) {
+          localStorage.setItem(GAS_TOKEN_KEY, tokenVal);
+        } else {
+          localStorage.removeItem(GAS_TOKEN_KEY);
+        }
+
         if (!val) {
           localStorage.removeItem(GAS_URL_KEY);
           lastSyncState = { status: 'idle', summary: '', detail: '', time: '', retryPayload: null, retryLabel: '' };
@@ -2204,21 +2429,35 @@ function findOrAddExerciseRow(sheet, exerciseName) {
           showToast(urlErr, 'error');
           return;
         }
-        lastSyncState = { status: 'ok', summary: '已儲存網址', detail: '請按「測試連線」確認 Google Apps Script 權限與回應正常。', time: formatTimeNow(), retryPayload: null, retryLabel: '' };
+        lastSyncState = {
+          status: 'ok',
+          summary: '已儲存設定',
+          detail: tokenVal ? '已儲存 /exec 網址與 32 位同步密鑰，請按「測試連線」確認。' : '已儲存 /exec 網址（尚未設定密鑰），請按「測試連線」確認。',
+          time: formatTimeNow(),
+          retryPayload: null,
+          retryLabel: ''
+        };
         refreshSyncIndicators('ok');
         renderSyncStatusUI();
-        showToast('已儲存 Google Sheets 網址', 'success');
+        showToast('已儲存 Google Sheets 設定', 'success');
       });
 
       document.getElementById('testGasUrlBtn').addEventListener('click', async () => {
         const btn = document.getElementById('testGasUrlBtn');
         const val = document.getElementById('gasUrlInput').value.replace(/\s+/g, '').trim();
+        const tokenVal = document.getElementById('gasTokenInput').value.trim();
         document.getElementById('gasUrlInput').value = val;
+        document.getElementById('gasTokenInput').value = tokenVal;
         if (!val) {
           showToast('請先貼上 Apps Script 網址', 'error');
           return;
         }
         localStorage.setItem(GAS_URL_KEY, val);
+        if (tokenVal) {
+          localStorage.setItem(GAS_TOKEN_KEY, tokenVal);
+        } else {
+          localStorage.removeItem(GAS_TOKEN_KEY);
+        }
         btn.disabled = true;
         btn.textContent = '測試中...';
         try {
@@ -2244,8 +2483,35 @@ function findOrAddExerciseRow(sheet, exerciseName) {
         window.open(val, '_blank', 'noopener,noreferrer');
       });
 
+      document.getElementById('copyBindLinkBtn').addEventListener('click', () => {
+        if (window.location.protocol === 'file:' || window.location.protocol === 'content:') {
+          showToast('請先用 GitHub Pages (https://...) 打開此頁面，再複製手機綁定連結', 'error');
+          return;
+        }
+        const inputVal = document.getElementById('gasUrlInput').value.replace(/\s+/g, '').trim();
+        const val = inputVal || getSavedGasUrl();
+        const urlErr = validateGasUrl(val);
+        if (urlErr) {
+          showToast(`請先貼上並儲存正確的 /exec 網址：${urlErr}`, 'error');
+          return;
+        }
+        localStorage.setItem(GAS_URL_KEY, val);
+        const bindUrl = buildMobileBindUrl(val);
+        copyTextSafely(bindUrl, null, '已複製綁定連結（不含密鑰；手機打開後請再另行貼上密鑰）');
+      });
+
       document.getElementById('openScriptModalBtn').addEventListener('click', () => {
-        document.getElementById('scriptCodeTextarea').value = GOOGLE_APPS_SCRIPT_CODE;
+        const token = document.getElementById('gasTokenInput').value.trim() || getSavedGasToken();
+        if (token) localStorage.setItem(GAS_TOKEN_KEY, token);
+        const hintEl = document.getElementById('scriptTokenHint');
+        if (token) {
+          hintEl.className = 'text-[11px] rounded-xl px-3 py-2 border bg-emerald-950/50 border-emerald-500/40 text-emerald-200';
+          hintEl.textContent = '已自動將你的 32 位密鑰寫入下方 Script（SECRET_TOKEN），請複製並到 Apps Script 建立「新版本」部署。';
+        } else {
+          hintEl.className = 'text-[11px] rounded-xl px-3 py-2 border bg-amber-950/50 border-amber-500/40 text-amber-200';
+          hintEl.textContent = '提示：你尚未產生密鑰（SECRET_TOKEN 目前為空）。建議先在設定頁按「產生 32 位隨機密鑰」再複製。';
+        }
+        document.getElementById('scriptCodeTextarea').value = buildGoogleAppsScriptCode(token);
         document.getElementById('scriptModal').classList.remove('hidden');
       });
 
@@ -2258,13 +2524,17 @@ function findOrAddExerciseRow(sheet, exerciseName) {
       });
 
       document.getElementById('copyScriptBtn').addEventListener('click', () => {
-        copyTextSafely(GOOGLE_APPS_SCRIPT_CODE, document.getElementById('scriptCodeTextarea'));
+        const token = document.getElementById('gasTokenInput').value.trim() || getSavedGasToken();
+        const scriptText = buildGoogleAppsScriptCode(token);
+        document.getElementById('scriptCodeTextarea').value = scriptText;
+        copyTextSafely(scriptText, document.getElementById('scriptCodeTextarea'));
       });
     }
 
     // 啟動應用程式
     function bootApp() {
       bindAllEvents();
+      applyBindingParamsFromUrl();
       refreshSyncIndicators();
       renderTopBar();
       renderWorkoutView();
